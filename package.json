@@ -4,6 +4,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
+    "backend:dev": "backend\\.venv\\Scripts\\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8765",
+    "dev": "concurrently --kill-others --names backend,frontend \"npm:backend:dev\" \"npm:start\"",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
@@ -29,6 +31,7 @@
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
     "@tauri-apps/cli": "^2.12.6",
+    "concurrently": "^9.2.1",
     "prettier": "^3.8.1",
     "typescript": "~6.0.2"
   }

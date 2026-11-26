@@ -5,21 +5,28 @@ L'app resta locale: non richiede account, cloud o servizi remoti.
 
 ## Avvio in sviluppo
 
-Prerequisiti: Node.js, npm, Rust con target MSVC e Microsoft C++ Build Tools.
+Prerequisiti: Node.js, npm, Python 3.12, Rust con target MSVC e Microsoft C++ Build Tools.
 
 ```powershell
 npm install
+py -3.12 -m venv backend\.venv
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 npm run tauri:dev
 ```
 
 La build di produzione si avvia con `npm run tauri:build`.
+Per avviare soltanto il frontend e il backend locale, usa `npm run dev`.
+Il server FastAPI ascolta esclusivamente su `127.0.0.1:8765`; lo stato
+multimediale viene inviato su `/ws` quando cambia.
 
 ## Struttura
 
 - `src/`: interfaccia Angular standalone e stili.
 - `src-tauri/`: finestra overlay, posizionamento e rilevamento del puntatore Windows.
-- `backend/`: riservata al backend locale della fase successiva.
+- `backend/`: API FastAPI locale, WebSocket e integrazione Windows SMTC.
 
 La finestra nativa resta fissa a 600 × 320 punti logici; il rilevamento del puntatore
 usa coordinate fisiche del monitor per gestire correttamente il ridimensionamento DPI.
-Le sezioni Musica, Mensola, Appunti e Stats sono attualmente segnaposto.
+Le sezioni Mensola, Appunti e Stats sono attualmente segnaposto. Il controllo
+Musica legge la sessione SMTC attiva di Windows e supporta play/pausa, brano
+precedente e successivo.

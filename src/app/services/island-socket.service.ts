@@ -1,0 +1,175 @@
+import { DestroyRef, Injectable, NgZone, inject, signal } from '@angular/core';
+
+export type MediaStatus = 'playing' | 'paused' | 'stopped';
+export type MediaCommand = 'play_pause' | 'next' | 'prev';
+export type SocketStatus = 'connecting' | 'connected' | 'disconnected';
+
+export interface MediaState {
+  active: boolean;
+  title: string;
+  artist: string;
+  status: MediaStatus;
+  thumbnail: string | null;
+  app_id: string | null;
+}
+
+interface ServerMessage {
+  type: string;
+  data?: unknown;
+  success?: boolean;
+  error?: string;
+  message?: string;
+}
+
+function isServerMessage(value: unknown): value is ServerMessage {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const message = value as Record<string, unknown>;
+  return (
+    typeof message['type'] === 'string' &&
+    (message['success'] === undefined || typeof message['success'] === 'boolean') &&
+    (message['error'] === undefined || typeof message['error'] === 'string') &&
+    (message['message'] === undefined || typeof message['message'] === 'string')
+  );
+}
+
+const EMPTY_MEDIA: MediaState = {
+  active: false,
+  title: '',
+  artist: '',
+  status: 'stopped',
+  thumbnail: null,
+  app_id: null,
+};
+
+function isMediaState(value: unknown): value is MediaState {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const media = value as Record<string, unknown>;
+  return (
+    typeof media['active'] === 'boolean' &&
+    typeof media['title'] === 'string' &&
+    typeof media['artist'] === 'string' &&
+    (media['status'] === 'playing' ||
+      media['status'] === 'paused' ||
+      media['status'] === 'stopped') &&
+    (typeof media['thumbnail'] === 'string' || media['thumbnail'] === null) &&
+    (typeof media['app_id'] === 'string' || media['app_id'] === null)
+  );
+}
+
+@Injectable({ providedIn: 'root' })
+export class IslandSocketService {
+  private readonly zone = inject(NgZone);
+  private readonly destroyRef = inject(DestroyRef);
+  private socket: WebSocket | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private destroyed = false;
+
+  readonly media = signal<MediaState>(EMPTY_MEDIA);
+  readonly status = signal<SocketStatus>('connecting');
+  readonly error = signal<string | null>(null);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.clearReconnectTimer();
+      this.socket?.close();
+      this.socket = null;
+    });
+    this.connect();
+  }
+
+  sendCommand(command: MediaCommand): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    this.socket.send(JSON.stringify({ type: 'command', command }));
+  }
+
+  private connect(): void {
+    if (this.destroyed) {
+      return;
+    }
+
+    this.zone.run(() => this.status.set(this.reconnectAttempts ? 'disconnected' : 'connecting'));
+    const socket = new WebSocket('ws://127.0.0.1:8765/ws');
+    this.socket = socket;
+
+    socket.addEventListener('open', () => {
+      this.reconnectAttempts = 0;
+      this.zone.run(() => {
+        this.status.set('connected');
+        this.error.set(null);
+      });
+    });
+
+    socket.addEventListener('message', (event: MessageEvent<string>) => {
+      this.handleMessage(event.data);
+    });
+
+    socket.addEventListener('error', () => {
+      socket.close();
+    });
+
+    socket.addEventListener('close', () => {
+      if (this.socket === socket) {
+        this.socket = null;
+      }
+      this.zone.run(() => this.status.set('disconnected'));
+      this.scheduleReconnect();
+    });
+  }
+
+  private handleMessage(raw: string): void {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!isServerMessage(parsed)) {
+        console.error('Received an invalid message from the local media backend.');
+        return;
+      }
+
+      const message = parsed;
+      const data = message.data;
+      if (message.type === 'media_update' && isMediaState(data)) {
+        this.zone.run(() => this.media.set(data));
+      } else if (message.type === 'command_result') {
+        this.zone.run(() =>
+          this.error.set(message.success ? null : (message.error ?? 'Comando non riuscito.')),
+        );
+      } else if (message.type === 'error') {
+        const detail = message.message ?? 'Comando non supportato.';
+        console.error('Local media backend error:', detail);
+        this.zone.run(() => this.error.set(detail));
+      }
+    } catch (error) {
+      console.error('Unable to parse a message from the local media backend.', error);
+    }
+  }
+
+  private scheduleReconnect(): void {
+    if (this.destroyed || this.reconnectTimer !== null) {
+      return;
+    }
+
+    const delay = Math.min(1_000 * 2 ** this.reconnectAttempts, 15_000);
+    this.reconnectAttempts += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+}

@@ -6,7 +6,7 @@
   "build": {
     "frontendDist": "../dist/notch-ui/browser",
     "devUrl": "http://localhost:4200",
-    "beforeDevCommand": "npm run start -- --host 127.0.0.1",
+    "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
   },
   "app": {

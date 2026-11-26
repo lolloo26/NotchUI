@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
+import { IslandSocketService } from './services/island-socket.service';
 
 type TabId = 'music' | 'shelf' | 'notes' | 'stats';
 
@@ -14,6 +15,7 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
 
+  protected readonly socket = inject(IslandSocketService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
   protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [

@@ -35,16 +35,71 @@
       @switch (activeTab()) {
         @case ('music') {
           <div class="placeholder">
-            <div class="placeholder__art" aria-hidden="true">
-              <span class="equalizer"><i></i><i></i><i></i><i></i></span>
+            <div class="placeholder__art">
+              @if (socket.media().thumbnail; as thumbnail) {
+                <img [src]="thumbnail" alt="Copertina del brano" />
+              } @else {
+                <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              }
             </div>
             <div class="placeholder__copy">
-              <span class="eyebrow">IN RIPRODUZIONE</span>
-              <strong>Il tuo spazio musicale</strong>
-              <span>Il controllo musica arriverà presto</span>
+              <span class="eyebrow">
+                @if (socket.status() === 'connected') {
+                  @if (socket.media().active) {
+                    @if (socket.media().status === 'playing') {
+                      IN RIPRODUZIONE
+                    } @else if (socket.media().status === 'paused') {
+                      IN PAUSA
+                    } @else {
+                      NON IN RIPRODUZIONE
+                    }
+                  } @else {
+                    NESSUN CONTENUTO MULTIMEDIALE
+                  }
+                } @else {
+                  CONNESSIONE IN CORSO
+                }
+              </span>
+              <strong>{{ socket.media().title || 'In attesa di musica' }}</strong>
+              <span>
+                @if (socket.media().active) {
+                  {{ socket.media().artist || socket.media().app_id || 'Artista sconosciuto' }}
+                } @else if (socket.status() === 'connected') {
+                  Avvia musica in un’app compatibile
+                } @else {
+                  Connessione al servizio locale…
+                }
+              </span>
+              @if (socket.error(); as error) {
+                <span class="media-error" role="status">{{ error }}</span>
+              }
             </div>
-            <button class="play-button" type="button" aria-label="Riproduci">
-              <span aria-hidden="true">▶</span>
+            <button
+              class="play-button"
+              type="button"
+              aria-label="Brano precedente"
+              [disabled]="!socket.media().active || socket.status() !== 'connected'"
+              (click)="socket.sendCommand('prev')"
+            >
+              <span aria-hidden="true">|◀</span>
+            </button>
+            <button
+              class="play-button"
+              type="button"
+              [attr.aria-label]="socket.media().status === 'playing' ? 'Pausa' : 'Riproduci'"
+              [disabled]="!socket.media().active || socket.status() !== 'connected'"
+              (click)="socket.sendCommand('play_pause')"
+            >
+              <span aria-hidden="true">{{ socket.media().status === 'playing' ? 'Ⅱ' : '▶' }}</span>
+            </button>
+            <button
+              class="play-button"
+              type="button"
+              aria-label="Brano successivo"
+              [disabled]="!socket.media().active || socket.status() !== 'connected'"
+              (click)="socket.sendCommand('next')"
+            >
+              <span aria-hidden="true">▶|</span>
             </button>
           </div>
         }

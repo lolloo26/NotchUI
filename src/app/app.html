@@ -1,0 +1,81 @@
+<main class="island-stage">
+  <section
+    class="island"
+    [class.island--expanded]="expanded()"
+    [attr.aria-expanded]="expanded()"
+    aria-label="NotchUI"
+  >
+    <header class="island__header">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true"><span></span></span>
+        <span class="brand__name">notch<span>ui</span></span>
+      </div>
+      <span class="status">
+        <span class="status__dot"></span>
+        {{ expanded() ? 'Pronta' : 'Attiva' }}
+      </span>
+    </header>
+
+    <nav class="tabs" aria-label="Sezioni">
+      @for (tab of tabs; track tab.id) {
+        <button
+          class="tab"
+          [class.tab--active]="activeTab() === tab.id"
+          [attr.aria-current]="activeTab() === tab.id ? 'page' : null"
+          (click)="selectTab(tab.id)"
+          type="button"
+        >
+          <span class="tab__icon" aria-hidden="true">{{ tab.icon }}</span>
+          <span>{{ tab.label }}</span>
+        </button>
+      }
+    </nav>
+
+    <div class="panel">
+      @switch (activeTab()) {
+        @case ('music') {
+          <div class="placeholder">
+            <div class="placeholder__art" aria-hidden="true">
+              <span class="equalizer"><i></i><i></i><i></i><i></i></span>
+            </div>
+            <div class="placeholder__copy">
+              <span class="eyebrow">IN RIPRODUZIONE</span>
+              <strong>Il tuo spazio musicale</strong>
+              <span>Il controllo musica arriverà presto</span>
+            </div>
+            <button class="play-button" type="button" aria-label="Riproduci">
+              <span aria-hidden="true">▶</span>
+            </button>
+          </div>
+        }
+        @case ('shelf') {
+          <div class="empty-state">
+            <span class="empty-state__icon" aria-hidden="true">▤</span>
+            <strong>La tua mensola</strong>
+            <span>Trascina qui i file che vuoi tenere a portata di mano.</span>
+          </div>
+        }
+        @case ('notes') {
+          <div class="empty-state">
+            <span class="empty-state__icon" aria-hidden="true">✎</span>
+            <strong>Appunti veloci</strong>
+            <span>Le tue note e i link preferiti, sempre a portata di clic.</span>
+          </div>
+        }
+        @case ('stats') {
+          <div class="empty-state">
+            <span class="empty-state__icon" aria-hidden="true">▥</span>
+            <strong>Statistiche di sistema</strong>
+            <span>Un colpo d’occhio sulle risorse del tuo PC.</span>
+          </div>
+        }
+      }
+    </div>
+
+    <footer class="island__footer">
+      <span>NOTCHUI</span>
+      <span class="footer__separator"></span>
+      <span>Locale · Privata</span>
+    </footer>
+  </section>
+</main>

@@ -1,0 +1,29 @@
+# Angular and Node
+node_modules/
+dist/
+.angular/
+npm-debug.log*
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Python backend (added in phase 2)
+backend/.venv/
+backend/__pycache__/
+*.py[cod]
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Editor and operating system
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+!.vscode/settings.json
+Thumbs.db
+.DS_Store

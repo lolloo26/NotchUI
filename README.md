@@ -27,6 +27,7 @@ multimediale viene inviato su `/ws` quando cambia.
 
 La finestra nativa resta fissa a 600 × 320 punti logici; il rilevamento del puntatore
 usa coordinate fisiche del monitor per gestire correttamente il ridimensionamento DPI.
-Le sezioni Mensola, Appunti e Stats sono attualmente segnaposto. Il controllo
-Musica legge la sessione SMTC attiva di Windows e supporta play/pausa, brano
-precedente e successivo.
+Mensola e Appunti sono attualmente segnaposto. Il controllo Musica legge la
+sessione SMTC attiva di Windows e supporta play/pausa, brano precedente e
+successivo. La scheda PC Stats mostra CPU e memoria RAM e, quando disponibile,
+utilizzo, temperatura e VRAM della GPU NVIDIA.

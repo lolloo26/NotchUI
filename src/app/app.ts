@@ -1,12 +1,13 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
+import { PcStats } from './pc-stats/pc-stats';
 import { IslandSocketService } from './services/island-socket.service';
 
 type TabId = 'music' | 'shelf' | 'notes' | 'stats';
 
 @Component({
-  imports: [],
+  imports: [PcStats],
   selector: 'app-root',
   styleUrl: './app.css',
   templateUrl: './app.html',
@@ -22,7 +23,7 @@ export class App {
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
     { id: 'notes', label: 'Appunti', icon: '✎' },
-    { id: 'stats', label: 'Stats', icon: '▥' },
+    { id: 'stats', label: 'PC Stats', icon: '▥' },
   ];
 
   constructor() {

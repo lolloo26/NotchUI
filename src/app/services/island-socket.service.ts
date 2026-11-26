@@ -13,6 +13,18 @@ export interface MediaState {
   app_id: string | null;
 }
 
+export interface SystemStats {
+  cpu_percent: number;
+  ram_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  gpu_name: string | null;
+  gpu_util: number | null;
+  gpu_temp: number | null;
+  gpu_vram_used_gb: number | null;
+  gpu_vram_total_gb: number | null;
+}
+
 interface ServerMessage {
   type: string;
   data?: unknown;
@@ -62,6 +74,30 @@ function isMediaState(value: unknown): value is MediaState {
   );
 }
 
+function isSystemStats(value: unknown): value is SystemStats {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const stats = value as Record<string, unknown>;
+  const isFiniteNumber = (field: unknown): field is number =>
+    typeof field === 'number' && Number.isFinite(field);
+  const isNullableNumber = (field: unknown): field is number | null =>
+    field === null || isFiniteNumber(field);
+
+  return (
+    isFiniteNumber(stats['cpu_percent']) &&
+    isFiniteNumber(stats['ram_percent']) &&
+    isFiniteNumber(stats['ram_used_gb']) &&
+    isFiniteNumber(stats['ram_total_gb']) &&
+    (typeof stats['gpu_name'] === 'string' || stats['gpu_name'] === null) &&
+    isNullableNumber(stats['gpu_util']) &&
+    isNullableNumber(stats['gpu_temp']) &&
+    isNullableNumber(stats['gpu_vram_used_gb']) &&
+    isNullableNumber(stats['gpu_vram_total_gb'])
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class IslandSocketService {
   private readonly zone = inject(NgZone);
@@ -72,6 +108,7 @@ export class IslandSocketService {
   private destroyed = false;
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
+  readonly stats = signal<SystemStats | null>(null);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
 
@@ -139,6 +176,8 @@ export class IslandSocketService {
       const data = message.data;
       if (message.type === 'media_update' && isMediaState(data)) {
         this.zone.run(() => this.media.set(data));
+      } else if (message.type === 'stats_update' && isSystemStats(data)) {
+        this.zone.run(() => this.stats.set(data));
       } else if (message.type === 'command_result') {
         this.zone.run(() =>
           this.error.set(message.success ? null : (message.error ?? 'Comando non riuscito.')),

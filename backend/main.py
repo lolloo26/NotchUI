@@ -11,6 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from modules.media import MediaController
+from modules.stats import StatsCollector, run_stats_updates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -25,11 +26,11 @@ ALLOWED_ORIGINS = [
 ALLOWED_COMMANDS = {"play_pause", "next", "prev"}
 
 media = MediaController()
+stats_collector = StatsCollector()
 clients: set[WebSocket] = set()
 
 
-async def broadcast_media_update(state: dict[str, Any]) -> None:
-    message = {"type": "media_update", "data": state}
+async def broadcast_message(message: dict[str, Any]) -> None:
     disconnected: list[WebSocket] = []
     for client in tuple(clients):
         try:
@@ -41,25 +42,43 @@ async def broadcast_media_update(state: dict[str, Any]) -> None:
         clients.discard(client)
 
 
+async def broadcast_media_update(state: dict[str, Any]) -> None:
+    await broadcast_message({"type": "media_update", "data": state})
+
+
 async def publish_media_changes() -> None:
     while True:
         state = await media.wait_for_change()
         await broadcast_media_update(state)
 
 
+async def publish_system_stats(snapshot: dict[str, Any]) -> None:
+    if clients:
+        await broadcast_message({"type": "stats_update", "data": snapshot})
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await media.initialize()
+    stats_collector.initialize()
     media_task = asyncio.create_task(media.run(), name="smtc-poll")
     publish_task = asyncio.create_task(
         publish_media_changes(), name="media-websocket-broadcast"
+    )
+    stats_task = asyncio.create_task(
+        run_stats_updates(stats_collector, publish_system_stats),
+        name="system-stats-poll",
     )
     try:
         yield
     finally:
         media_task.cancel()
         publish_task.cancel()
-        await asyncio.gather(media_task, publish_task, return_exceptions=True)
+        stats_task.cancel()
+        await asyncio.gather(
+            media_task, publish_task, stats_task, return_exceptions=True
+        )
+        stats_collector.close()
 
 
 app = FastAPI(title="NotchUI Local Backend", lifespan=lifespan)

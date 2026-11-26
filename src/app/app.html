@@ -118,11 +118,7 @@
           </div>
         }
         @case ('stats') {
-          <div class="empty-state">
-            <span class="empty-state__icon" aria-hidden="true">▥</span>
-            <strong>Statistiche di sistema</strong>
-            <span>Un colpo d’occhio sulle risorse del tuo PC.</span>
-          </div>
+          <app-pc-stats [stats]="socket.stats()" [connected]="socket.status() === 'connected'" />
         }
       }
     </div>

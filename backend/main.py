@@ -266,3 +266,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             logger.exception("Unable to close the failed WebSocket connection.")
     finally:
         clients.discard(websocket)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_config=None)

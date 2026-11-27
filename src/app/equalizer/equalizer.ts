@@ -19,12 +19,15 @@ import {
   EqualizerState,
   IslandSocketService,
 } from '../services/island-socket.service';
+import { open } from '@tauri-apps/plugin-shell';
 
 const INITIAL_BANDS = EQUALIZER_PRESETS[0].bands_db;
 const BAND_MIN = -12;
 const BAND_MAX = 12;
 const ARC_DURATION_MS = 760;
 const PRESET_TRANSITION_MS = 360;
+const EQUALIZER_APO_DOWNLOAD_URL =
+  'https://sourceforge.net/projects/equalizerapo/files/latest/download';
 
 @Component({
   selector: 'app-equalizer',
@@ -42,6 +45,7 @@ export class Equalizer implements AfterViewInit {
   protected readonly saved = signal(true);
   protected readonly apoInstalled = signal(false);
   protected readonly apoError = signal<string | null>(null);
+  protected readonly apoDownloadError = signal<string | null>(null);
 
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
@@ -139,6 +143,17 @@ export class Equalizer implements AfterViewInit {
       return 'Valori salvati localmente; Equalizer APO non rilevato.';
     }
     return this.apoError();
+  }
+
+  protected async downloadEqualizerApo(): Promise<void> {
+    this.apoDownloadError.set(null);
+    try {
+      await open(EQUALIZER_APO_DOWNLOAD_URL);
+    } catch {
+      this.apoDownloadError.set(
+        'Impossibile aprire il browser. Visita equalizerapo.com/download.html.',
+      );
+    }
   }
 
   private applyServerState(state: EqualizerState): void {

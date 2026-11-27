@@ -1,6 +1,6 @@
 use std::{
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
@@ -8,7 +8,18 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{Emitter, Manager, WebviewWindow};
+use tauri::{
+    Emitter, Manager, WebviewWindow,
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
+    tray::TrayIconBuilder,
+};
+use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
+use tauri_plugin_shell::process::CommandChild;
+#[cfg(not(debug_assertions))]
+use tauri_plugin_shell::{ShellExt, process::CommandEvent};
+
+#[derive(Default)]
+struct BackendProcess(Mutex<Option<CommandChild>>);
 
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
@@ -116,8 +127,14 @@ fn centered_top_position(window: &WebviewWindow) -> Result<tauri::PhysicalPositi
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(Arc::new(AtomicBool::new(false)))
+        .manage(BackendProcess::default())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .invoke_handler(tauri::generate_handler![
             get_island_position,
             set_island_position,
@@ -136,10 +153,148 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             setup_overlay(app)?;
 
+            #[cfg(target_os = "windows")]
+            setup_tray(app)?;
+
+            #[cfg(not(debug_assertions))]
+            start_backend(app.handle())?;
+
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while building tauri application");
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            stop_backend(app_handle);
+        }
+    });
+}
+
+#[cfg(not(debug_assertions))]
+fn start_backend(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let (mut events, child) = app
+        .shell()
+        .sidecar("notchui-backend")?
+        .set_process_group(true)
+        .kill_on_drop(true)
+        .spawn()?;
+
+    let state = app.state::<BackendProcess>();
+    *state
+        .0
+        .lock()
+        .map_err(|error| std::io::Error::other(error.to_string()))? = Some(child);
+
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = events.recv().await {
+            match event {
+                CommandEvent::Error(error) => log::error!("Backend sidecar error: {error}"),
+                CommandEvent::Terminated(status) => {
+                    log::warn!("Backend sidecar terminated: {status:?}");
+                }
+                _ => {}
+            }
+        }
+    });
+    Ok(())
+}
+
+fn stop_backend(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<BackendProcess>() else {
+        return;
+    };
+
+    match state.0.lock() {
+        Ok(mut process) => {
+            if let Some(child) = process.take() {
+                if let Err(error) = child.kill() {
+                    log::error!("Unable to stop the backend sidecar: {error}");
+                }
+            }
+        }
+        Err(error) => log::error!("Unable to access the backend process state: {error}"),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn setup_tray(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let show_hide = MenuItem::with_id(
+        app,
+        "toggle_island",
+        "Mostra/Nascondi Isola",
+        true,
+        None::<&str>,
+    )?;
+    let autostart_item = CheckMenuItem::with_id(
+        app,
+        "toggle_autostart",
+        "Avvio con Windows",
+        true,
+        app.autolaunch().is_enabled()?,
+        None::<&str>,
+    )?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let exit = MenuItem::with_id(app, "exit", "Esci", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_hide, &autostart_item, &separator, &exit])?;
+    let icon = app
+        .default_window_icon()
+        .cloned()
+        .ok_or("The default application icon is not configured.")?;
+    let autostart_item_for_event = autostart_item.clone();
+
+    TrayIconBuilder::new()
+        .icon(icon)
+        .tooltip("NotchUI")
+        .menu(&menu)
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "toggle_island" => toggle_island(app),
+            "toggle_autostart" => toggle_autostart(app, &autostart_item_for_event),
+            "exit" => app.exit(0),
+            _ => {}
+        })
+        .build(app)?;
+
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn toggle_island(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        log::error!("The main window is unavailable.");
+        return;
+    };
+
+    let result = match window.is_visible() {
+        Ok(true) => window.hide(),
+        Ok(false) => window.show().and_then(|()| window.set_focus()),
+        Err(error) => Err(error),
+    };
+    if let Err(error) = result {
+        log::error!("Unable to toggle the island window: {error}");
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn toggle_autostart<R: tauri::Runtime>(app: &tauri::AppHandle<R>, item: &CheckMenuItem<R>) {
+    let autolaunch = app.autolaunch();
+    match autolaunch.is_enabled() {
+        Ok(enabled) => {
+            let result = if enabled {
+                autolaunch.disable()
+            } else {
+                autolaunch.enable()
+            };
+            match result {
+                Ok(()) => {
+                    if let Err(error) = item.set_checked(!enabled) {
+                        log::error!("Unable to update the autostart menu item: {error}");
+                    }
+                }
+                Err(error) => log::error!("Unable to update Windows autostart: {error}"),
+            }
+        }
+        Err(error) => log::error!("Unable to read Windows autostart state: {error}"),
+    }
 }
 
 #[cfg(target_os = "windows")]

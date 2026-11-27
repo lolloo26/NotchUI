@@ -36,3 +36,23 @@ installato, NotchUI applica i valori tramite la sua configurazione.
 Il pannello Musica può mostrare i testi da LRCLIB: per la ricerca invia
 all'API il titolo e l'artista del brano corrente, memorizzando i risultati
 in cache solo in memoria.
+
+## Installer standalone per Windows
+
+Per creare l'installer NSIS (e MSI, se disponibile) con il backend incluso,
+installa i prerequisiti di sviluppo e poi esegui:
+
+```powershell
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+npm run release:win
+```
+
+Il comando compila il backend Python 3.12 in un sidecar Windows senza console
+e lo include nel bundle Tauri. Gli installer si trovano in
+`src-tauri\target\release\bundle\`. Sul PC di destinazione non servono Python,
+Node.js, Rust o Tauri; Windows WebView2 resta il runtime della UI nativa.
+NotchUI avvia il backend in release e offre dalla System Tray i comandi per
+mostrare/nascondere l'isola, abilitare l'avvio con Windows e uscire.
+
+I tag `v*` pubblicati su GitHub avviano la build automatica e allegano
+l'installer NSIS `.exe` a una GitHub Release.

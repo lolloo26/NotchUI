@@ -38,6 +38,16 @@
     </div>
   </header>
 
+  @if (!apoInstalled()) {
+    <div class="apo-download-banner" role="status">
+      <span>Equalizer APO non installato. I valori restano salvati localmente.</span>
+      <button type="button" (click)="downloadEqualizerApo()">Scarica Equalizer APO</button>
+    </div>
+  }
+  @if (apoDownloadError(); as error) {
+    <p class="apo-download-error" role="alert">{{ error }}</p>
+  }
+
   <div class="equalizer-bands" role="group" aria-label="Bande di frequenza">
     <div class="equalizer-chart">
       @for (band of bandsInfo; track band.label; let index = $index) {

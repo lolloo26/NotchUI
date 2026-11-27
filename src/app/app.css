@@ -823,6 +823,57 @@ app-equalizer {
   color: #cfe0fb;
 }
 
+.apo-download-banner {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 23px;
+  gap: 8px;
+  padding: 2px 7px;
+  border: 1px solid rgb(253 186 116 / 0.2);
+  border-radius: 8px;
+  background: rgb(253 186 116 / 0.07);
+  color: #f3d9b8;
+  font-size: 8px;
+}
+
+.apo-download-banner span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.apo-download-banner button {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid rgb(253 186 116 / 0.26);
+  border-radius: 6px;
+  background: rgb(253 186 116 / 0.12);
+  color: #ffe4c5;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.apo-download-banner button:hover {
+  background: rgb(253 186 116 / 0.2);
+}
+
+.apo-download-banner button:focus-visible {
+  outline: 2px solid #f3c995;
+  outline-offset: 2px;
+}
+
+.apo-download-error {
+  flex: 0 0 auto;
+  margin: 0;
+  color: rgb(var(--island-danger-rgb));
+  font-size: 8px;
+}
+
 .equalizer-warning {
   border-color: rgb(253 186 116 / 0.32);
   background: rgb(253 186 116 / 0.12);

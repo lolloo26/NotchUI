@@ -7,6 +7,17 @@
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-outer-position",
-    "core:window:allow-set-position"
+    "core:window:allow-set-position",
+    "shell:allow-open",
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "notchui-backend",
+          "sidecar": true,
+          "args": []
+        }
+      ]
+    }
   ]
 }

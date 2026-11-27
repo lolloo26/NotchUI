@@ -7,9 +7,12 @@ npm-debug.log*
 # Tauri / Rust
 src-tauri/target/
 src-tauri/gen/schemas/
+src-tauri/binaries/notchui-backend-*.exe
 
 # Python backend
 backend/.venv/
+backend/build/
+backend/dist/
 backend/eq_state.json
 backend/__pycache__/
 backend/**/__pycache__/

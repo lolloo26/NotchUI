@@ -3,6 +3,45 @@ import { DestroyRef, Injectable, NgZone, inject, signal } from '@angular/core';
 export type MediaStatus = 'playing' | 'paused' | 'stopped';
 export type MediaCommand = 'play_pause' | 'next' | 'prev';
 export type SocketStatus = 'connecting' | 'connected' | 'disconnected';
+export type EqualizerPreset =
+  'Flat' | 'Bass' | 'Treble' | 'Vocal' | 'Pop' | 'Rock' | 'Jazz' | 'Classic';
+
+export type EqualizerName = EqualizerPreset | 'Custom';
+
+export interface EqualizerState {
+  preset: EqualizerName;
+  bands_db: number[];
+  saved: boolean;
+  apo_installed: boolean;
+  apo_error: string | null;
+}
+
+export const EQUALIZER_BANDS = [
+  { label: '31', ariaLabel: '31 Hz' },
+  { label: '63', ariaLabel: '63 Hz' },
+  { label: '125', ariaLabel: '125 Hz' },
+  { label: '250', ariaLabel: '250 Hz' },
+  { label: '500', ariaLabel: '500 Hz' },
+  { label: '1k', ariaLabel: '1 kHz' },
+  { label: '2k', ariaLabel: '2 kHz' },
+  { label: '4k', ariaLabel: '4 kHz' },
+  { label: '8k', ariaLabel: '8 kHz' },
+  { label: '16k', ariaLabel: '16 kHz' },
+] as const;
+
+export const EQUALIZER_PRESETS: ReadonlyArray<{
+  name: EqualizerPreset;
+  bands_db: readonly number[];
+}> = [
+  { name: 'Flat', bands_db: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  { name: 'Bass', bands_db: [6, 5, 4, 2, 0, -1, -2, -2, -2, -2] },
+  { name: 'Treble', bands_db: [-2, -2, -1, 0, 1, 2, 4, 5, 6, 6] },
+  { name: 'Vocal', bands_db: [-3, -2, 0, 2, 4, 4, 2, 1, -1, -2] },
+  { name: 'Pop', bands_db: [-1, 2, 4, 2, -1, -1, 2, 3, 2, 1] },
+  { name: 'Rock', bands_db: [4, 3, -2, -4, -1, 2, 4, 5, 5, 5] },
+  { name: 'Jazz', bands_db: [3, 2, 1, 2, -2, -2, 0, 2, 3, 4] },
+  { name: 'Classic', bands_db: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4] },
+];
 
 export interface MediaState {
   active: boolean;
@@ -34,6 +73,7 @@ interface ServerMessage {
   success?: boolean;
   error?: string;
   message?: string;
+  command?: string;
 }
 
 function isServerMessage(value: unknown): value is ServerMessage {
@@ -46,7 +86,8 @@ function isServerMessage(value: unknown): value is ServerMessage {
     typeof message['type'] === 'string' &&
     (message['success'] === undefined || typeof message['success'] === 'boolean') &&
     (message['error'] === undefined || typeof message['error'] === 'string') &&
-    (message['message'] === undefined || typeof message['message'] === 'string')
+    (message['message'] === undefined || typeof message['message'] === 'string') &&
+    (message['command'] === undefined || typeof message['command'] === 'string')
   );
 }
 
@@ -110,6 +151,29 @@ function isSystemStats(value: unknown): value is SystemStats {
   );
 }
 
+function isEqualizerState(value: unknown): value is EqualizerState {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const state = value as Record<string, unknown>;
+  const validPreset =
+    state['preset'] === 'Custom' ||
+    EQUALIZER_PRESETS.some((preset) => preset.name === state['preset']);
+  const bands = state['bands_db'];
+  return (
+    validPreset &&
+    Array.isArray(bands) &&
+    bands.length === EQUALIZER_BANDS.length &&
+    bands.every(
+      (band) => typeof band === 'number' && Number.isFinite(band) && band >= -12 && band <= 12,
+    ) &&
+    typeof state['saved'] === 'boolean' &&
+    typeof state['apo_installed'] === 'boolean' &&
+    (typeof state['apo_error'] === 'string' || state['apo_error'] === null)
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class IslandSocketService {
   private readonly zone = inject(NgZone);
@@ -123,6 +187,8 @@ export class IslandSocketService {
   readonly media = signal<MediaState>(EMPTY_MEDIA);
   readonly elapsedMs = signal(0);
   readonly stats = signal<SystemStats | null>(null);
+  readonly equalizer = signal<EqualizerState | null>(null);
+  readonly equalizerError = signal<string | null>(null);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
 
@@ -143,6 +209,25 @@ export class IslandSocketService {
     }
 
     this.socket.send(JSON.stringify({ type: 'command', command }));
+  }
+
+  sendEqualizerPreset(preset: EqualizerPreset): boolean {
+    return this.sendEqualizerMessage({ type: 'eq_set_preset', preset });
+  }
+
+  sendEqualizerBands(bands_db: readonly number[]): boolean {
+    return this.sendEqualizerMessage({ type: 'eq_set_bands', bands_db: [...bands_db] });
+  }
+
+  private sendEqualizerMessage(message: Record<string, unknown>): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.equalizerError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+
+    this.equalizerError.set(null);
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   private connect(): void {
@@ -196,6 +281,11 @@ export class IslandSocketService {
         });
       } else if (message.type === 'stats_update' && isSystemStats(data)) {
         this.zone.run(() => this.stats.set(data));
+      } else if (message.type === 'equalizer_state' && isEqualizerState(data)) {
+        this.zone.run(() => {
+          this.equalizer.set(data);
+          this.equalizerError.set(null);
+        });
       } else if (message.type === 'command_result') {
         this.zone.run(() =>
           this.error.set(message.success ? null : (message.error ?? 'Comando non riuscito.')),
@@ -203,7 +293,13 @@ export class IslandSocketService {
       } else if (message.type === 'error') {
         const detail = message.message ?? 'Comando non supportato.';
         console.error('Local media backend error:', detail);
-        this.zone.run(() => this.error.set(detail));
+        this.zone.run(() => {
+          if (message.command?.startsWith('eq_set_')) {
+            this.equalizerError.set(detail);
+          } else {
+            this.error.set(detail);
+          }
+        });
       }
     } catch (error) {
       console.error('Unable to parse a message from the local media backend.', error);

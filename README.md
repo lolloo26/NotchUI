@@ -30,4 +30,6 @@ usa coordinate fisiche del monitor per gestire correttamente il ridimensionament
 Mensola e Appunti sono attualmente segnaposto. Il controllo Musica legge la
 sessione SMTC attiva di Windows e supporta play/pausa, brano precedente e
 successivo. La scheda PC Stats mostra CPU e memoria RAM e, quando disponibile,
-utilizzo, temperatura e VRAM della GPU NVIDIA.
+utilizzo, temperatura e VRAM della GPU NVIDIA. Il tab Musica include un
+equalizzatore a dieci bande con preset salvati localmente; se Equalizer APO è
+installato, NotchUI applica i valori tramite la sua configurazione.

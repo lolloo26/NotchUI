@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
+from modules.equalizer import EqualizerController
 from modules.media import MediaController
 from modules.stats import StatsCollector, run_stats_updates
 
@@ -24,8 +25,10 @@ ALLOWED_ORIGINS = [
     "tauri://localhost",
 ]
 ALLOWED_COMMANDS = {"play_pause", "next", "prev"}
+EQUALIZER_COMMANDS = {"eq_set_preset", "eq_set_bands"}
 
 media = MediaController()
+equalizer = EqualizerController()
 stats_collector = StatsCollector()
 clients: set[WebSocket] = set()
 
@@ -60,6 +63,7 @@ async def publish_system_stats(snapshot: dict[str, Any]) -> None:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await media.initialize()
+    equalizer.initialize()
     stats_collector.initialize()
     media_task = asyncio.create_task(media.run(), name="smtc-poll")
     publish_task = asyncio.create_task(
@@ -106,6 +110,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     await websocket.accept()
     clients.add(websocket)
     await websocket.send_json({"type": "media_update", "data": media.state})
+    await websocket.send_json({"type": "equalizer_state", "data": equalizer.state})
 
     try:
         while True:
@@ -121,6 +126,36 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 await websocket.send_json(
                     {"type": "error", "message": "Expected a JSON object."}
                 )
+                continue
+
+            message_type = message.get("type")
+            if isinstance(message_type, str) and message_type in EQUALIZER_COMMANDS:
+                try:
+                    if message_type == "eq_set_preset":
+                        state = equalizer.set_preset(message.get("preset"))
+                    else:
+                        state = equalizer.set_bands(message.get("bands_db"))
+                except ValueError as error:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "command": message_type,
+                            "message": str(error),
+                        }
+                    )
+                except OSError:
+                    logger.exception("Unable to save equalizer settings.")
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "command": message_type,
+                            "message": "Unable to save equalizer settings locally.",
+                        }
+                    )
+                else:
+                    await broadcast_message(
+                        {"type": "equalizer_state", "data": state}
+                    )
                 continue
 
             command = message.get("command")

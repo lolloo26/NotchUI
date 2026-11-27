@@ -1,0 +1,83 @@
+<section class="equalizer-panel" aria-label="Equalizzatore a dieci bande">
+  <header class="equalizer-header">
+    <div class="equalizer-heading">
+      <button
+        class="equalizer-back"
+        type="button"
+        aria-label="Torna al player musicale"
+        title="Player"
+        (click)="close.emit()"
+      >
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path
+            d="m12.5 4.5-5 5 5 5M8 9.5h8"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+      </button>
+      <h2>Equalizer</h2>
+    </div>
+
+    <div class="equalizer-meta">
+      @if (socket.equalizerError(); as error) {
+        <span class="equalizer-warning" role="status" [attr.title]="error">Backend</span>
+      } @else if (apoError(); as error) {
+        <span class="equalizer-warning" role="status" [attr.title]="error">APO</span>
+      }
+      <span
+        class="equalizer-saved"
+        [class.equalizer-saved--pending]="!saved()"
+        [attr.title]="statusTooltip()"
+      >
+        {{ saved() ? 'Saved' : 'Saving…' }}
+      </span>
+      <span class="equalizer-active-preset">{{ selectedPreset() }}</span>
+    </div>
+  </header>
+
+  <div class="equalizer-bands" role="group" aria-label="Bande di frequenza">
+    <div class="equalizer-chart">
+      @for (band of bandsInfo; track band.label; let index = $index) {
+        <div class="equalizer-band">
+          <span class="equalizer-readout">{{ formatDb(bands()[index]) }}</span>
+          <input
+            #bandSlider
+            class="eq-band__input"
+            type="range"
+            min="-12"
+            max="12"
+            step="0.1"
+            [value]="bands()[index]"
+            [style.--eq-fill]="fillPercent(index)"
+            [attr.aria-label]="band.ariaLabel"
+            [attr.aria-valuetext]="formatDb(bands()[index]) + ' dB'"
+            (input)="changeBand(index, $event)"
+          />
+        </div>
+      }
+      <canvas #arcCanvas class="equalizer-arc" aria-hidden="true"></canvas>
+    </div>
+    <div class="equalizer-frequencies" aria-hidden="true">
+      @for (band of bandsInfo; track band.label) {
+        <span>{{ band.label }}</span>
+      }
+    </div>
+  </div>
+
+  <div class="equalizer-presets" role="group" aria-label="Preset equalizzatore">
+    @for (preset of presets; track preset.name) {
+      <button
+        class="equalizer-preset"
+        [class.equalizer-preset--active]="selectedPreset() === preset.name"
+        [attr.aria-pressed]="selectedPreset() === preset.name"
+        type="button"
+        (click)="applyPreset(preset)"
+      >
+        {{ preset.name }}
+      </button>
+    }
+  </div>
+</section>

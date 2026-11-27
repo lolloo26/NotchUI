@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
+import { Equalizer } from './equalizer/equalizer';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
 import { IslandSocketService } from './services/island-socket.service';
@@ -9,7 +10,7 @@ import { ThemeSettingsService } from './services/theme-settings.service';
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
 
 @Component({
-  imports: [AppearanceSettings, PcStats],
+  imports: [AppearanceSettings, Equalizer, PcStats],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -21,6 +22,7 @@ export class App {
   protected readonly socket = inject(IslandSocketService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
+  protected readonly equalizerVisible = signal(false);
   protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
@@ -43,6 +45,10 @@ export class App {
 
   protected selectTab(tab: TabId): void {
     this.activeTab.set(tab);
+  }
+
+  protected hideEqualizer(): void {
+    this.equalizerVisible.set(false);
   }
 
   protected formatPlaybackTime(milliseconds: number): string {

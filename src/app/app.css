@@ -139,10 +139,8 @@ app-root {
     visibility 0s linear 130ms;
 }
 
-.island__header,
 .tabs,
-.panel,
-.island__footer {
+.panel {
   flex-shrink: 0;
   opacity: 0;
   visibility: hidden;
@@ -152,80 +150,14 @@ app-root {
     visibility 0s linear 180ms;
 }
 
-.island--expanded .island__header,
 .island--expanded .tabs,
-.island--expanded .panel,
-.island--expanded .island__footer {
+.island--expanded .panel {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
   transition:
     opacity 180ms ease 90ms,
     visibility 0s linear;
-}
-
-.island__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 55px;
-  padding: 0 20px;
-}
-
-.brand,
-.status {
-  display: inline-flex;
-  align-items: center;
-}
-
-.brand {
-  gap: 9px;
-}
-
-.brand__mark {
-  display: grid;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border: 1px solid rgb(var(--island-edge-rgb) / 0.24);
-  border-radius: 8px;
-  background: linear-gradient(
-    140deg,
-    rgb(var(--island-accent-rgb)),
-    rgb(var(--island-accent-rgb) / 0.64)
-  );
-  box-shadow: 0 2px 8px rgb(var(--island-accent-rgb) / 0.32);
-}
-
-.brand__mark span {
-  width: 8px;
-  height: 8px;
-  border: 2px solid rgb(var(--island-edge-rgb));
-  border-radius: 50%;
-}
-
-.brand__name {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-}
-
-.brand__name span {
-  color: rgb(var(--island-accent-rgb));
-}
-
-.status {
-  gap: 7px;
-  color: rgb(var(--island-muted-rgb));
-  font-size: 11px;
-}
-
-.status__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: rgb(var(--island-positive-rgb));
-  box-shadow: 0 0 9px rgb(var(--island-positive-rgb) / 0.65);
 }
 
 .tabs {
@@ -425,25 +357,6 @@ app-root {
   background: rgb(var(--island-accent-rgb) / 0.12);
   color: rgb(var(--island-accent-rgb));
   font-size: 18px;
-}
-
-.island__footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 23px;
-  color: rgb(var(--island-muted-rgb) / 0.72);
-  font-size: 8px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-
-.footer__separator {
-  width: 2px;
-  height: 2px;
-  border-radius: 50%;
-  background: rgb(var(--island-muted-rgb) / 0.72);
 }
 
 .equalizer-toggle {

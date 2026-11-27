@@ -26,17 +26,6 @@
       }
     </div>
 
-    <header class="island__header">
-      <div class="brand">
-        <span class="brand__mark" aria-hidden="true"><span></span></span>
-        <span class="brand__name">notch<span>ui</span></span>
-      </div>
-      <span class="status">
-        <span class="status__dot"></span>
-        {{ expanded() ? 'Pronta' : 'Attiva' }}
-      </span>
-    </header>
-
     <nav class="tabs" aria-label="Sezioni">
       @for (tab of tabs; track tab.id) {
         <button
@@ -186,11 +175,5 @@
         }
       }
     </div>
-
-    <footer class="island__footer">
-      <span>NOTCHUI</span>
-      <span class="footer__separator"></span>
-      <span>Locale · Privata</span>
-    </footer>
   </section>
 </main>

@@ -87,6 +87,29 @@
           </label>
         </div>
       </fieldset>
+
+      <fieldset class="appearance-group position-group">
+        <legend>Posizione</legend>
+        <label class="position-lock">
+          <input
+            type="checkbox"
+            [checked]="position.locked()"
+            (change)="changePositionLock($event)"
+          />
+          <span>Blocca posizione</span>
+        </label>
+        <button
+          class="reset-button position-reset"
+          type="button"
+          [disabled]="!position.supported"
+          (click)="position.resetToCenter()"
+        >
+          Ripristina al centro in alto
+        </button>
+        @if (position.error(); as error) {
+          <span class="position-error" role="alert">{{ error }}</span>
+        }
+      </fieldset>
     </div>
   </div>
 </section>

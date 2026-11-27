@@ -89,6 +89,64 @@ app-root {
     visibility 0s linear;
 }
 
+.island__compact--idle {
+  justify-content: center;
+}
+
+.island .island__drag-header {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  display: grid;
+  width: 28px;
+  height: 34px;
+  place-items: center;
+  transform: translateX(-50%);
+}
+
+.island__drag-handle {
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgb(var(--island-text-rgb) / 0.62);
+  cursor: grab;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.island__drag-handle svg {
+  width: 13px;
+  height: 13px;
+}
+
+.island__drag-handle:hover:not(:disabled) {
+  background: rgb(var(--island-text-rgb) / 0.08);
+  color: rgb(var(--island-text-rgb));
+}
+
+.island__drag-handle:active:not(:disabled) {
+  cursor: grabbing;
+}
+
+.island__drag-handle:focus-visible {
+  outline: 2px solid rgb(var(--island-accent-rgb));
+  outline-offset: 1px;
+}
+
+.island__drag-handle:disabled {
+  color: rgb(var(--island-muted-rgb) / 0.38);
+  cursor: not-allowed;
+}
+
 .compact__cover {
   display: block;
   width: 22px;
@@ -114,13 +172,6 @@ app-root {
   letter-spacing: 0.015em;
 }
 
-.compact__idle {
-  color: rgb(var(--island-muted-rgb));
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-
 .island--expanded {
   width: 100%;
   height: 100%;
@@ -129,6 +180,27 @@ app-root {
   box-shadow:
     0 22px 58px rgb(0 0 0 / 32%),
     inset 0 1px 0 rgb(var(--island-highlight-rgb) / var(--island-reflection-opacity));
+}
+
+.island--expanded .island__drag-header {
+  position: relative;
+  top: auto;
+  left: auto;
+  width: 100%;
+  height: 18px;
+  flex: 0 0 18px;
+  margin: 3px auto -4px;
+  transform: none;
+}
+
+.island--expanded .island__drag-handle {
+  width: 25px;
+  height: 18px;
+}
+
+.island--expanded .island__drag-handle svg {
+  width: 16px;
+  height: 12px;
 }
 
 .island--expanded .island__compact {

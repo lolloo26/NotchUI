@@ -1,11 +1,12 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, OnInit, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
 import { IslandSocketService } from './services/island-socket.service';
+import { IslandPositionService } from './services/island-position.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
 
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
@@ -15,12 +16,13 @@ type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
   selector: 'app-root',
   templateUrl: './app.html',
 })
-export class App {
+export class App implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
 
   protected readonly themeSettings = inject(ThemeSettingsService);
   protected readonly socket = inject(IslandSocketService);
+  protected readonly islandPosition = inject(IslandPositionService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
   protected readonly equalizerVisible = signal(false);
@@ -42,6 +44,10 @@ export class App {
     })
       .then((unlisten) => this.destroyRef.onDestroy(unlisten))
       .catch((error: unknown) => console.error('Unable to listen for island-state events.', error));
+  }
+
+  ngOnInit(): void {
+    void this.islandPosition.initialize();
   }
 
   protected selectTab(tab: TabId): void {

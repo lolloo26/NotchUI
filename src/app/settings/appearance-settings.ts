@@ -5,6 +5,7 @@ import {
   APPEARANCE_PRESETS,
   ThemeSettingsService,
 } from '../services/theme-settings.service';
+import { IslandPositionService } from '../services/island-position.service';
 
 @Component({
   imports: [DecimalPipe],
@@ -14,6 +15,7 @@ import {
 })
 export class AppearanceSettings {
   protected readonly theme = inject(ThemeSettingsService);
+  protected readonly position = inject(IslandPositionService);
   protected readonly presets = APPEARANCE_PRESETS;
   protected readonly colors = APPEARANCE_COLORS;
 
@@ -35,6 +37,13 @@ export class AppearanceSettings {
     const input = event.target;
     if (input instanceof HTMLInputElement) {
       this.theme.setColor(input.value);
+    }
+  }
+
+  protected changePositionLock(event: Event): void {
+    const input = event.target;
+    if (input instanceof HTMLInputElement) {
+      this.position.setLocked(input.checked);
     }
   }
 }

@@ -7,6 +7,7 @@ import unicodedata
 from typing import Any
 
 import httpx
+import syncedlyrics
 
 logger = logging.getLogger(__name__)
 
@@ -14,6 +15,30 @@ LRCLIB_BASE_URL = "https://lrclib.net"
 LRCLIB_USER_AGENT = "NotchUI/1.0 (https://github.com/lolloo26/NotchUI)"
 REQUEST_GAP_SECONDS = 0.25
 TIMESTAMP_PATTERN = re.compile(r"\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]")
+TITLE_NOISE_PATTERN = re.compile(
+    r"\s*[\[(]\s*(?:official(?:\s+(?:music\s+)?)?\s+(?:video|audio)"
+    r"|lyrics?|hd|remastered[^\])}]*)\s*[\])]",
+    re.IGNORECASE,
+)
+TRAILING_NOISE_PATTERN = re.compile(
+    r"\s*[-–—]\s*(?:official(?:\s+(?:music\s+)?)?\s+(?:video|audio)"
+    r"|lyrics?|hd|remastered.*)$",
+    re.IGNORECASE,
+)
+FEATURE_PATTERN = re.compile(r"\s*[\[(]?\s*(?:feat(?:uring)?|ft)\.?\s+.*$", re.I)
+TOPIC_SUFFIX_PATTERN = re.compile(r"\s*-\s*topic\s*$", re.IGNORECASE)
+GENERIC_ARTISTS = {
+    "",
+    "artist",
+    "n/a",
+    "unknown",
+    "unknown artist",
+    "various artists",
+    "youtube",
+    "youtube channel",
+    "youtube music",
+    "spotify",
+}
 
 
 def empty_lyrics(track_name: str = "", artist_name: str = "") -> dict[str, Any]:
@@ -56,6 +81,30 @@ def _normalize(value: str) -> str:
     return " ".join(normalized.split())
 
 
+def _clean_title(value: str) -> str:
+    value = TITLE_NOISE_PATTERN.sub(" ", value)
+    value = TRAILING_NOISE_PATTERN.sub("", value)
+    value = FEATURE_PATTERN.sub("", value)
+    return " ".join(value.split()).strip(" -–—()[]")
+
+
+def clean_query(title: str, artist: str) -> tuple[str, str]:
+    """Remove common platform metadata and recover artist/title from YouTube names."""
+    title = " ".join(title.split())
+    artist = " ".join(artist.split())
+    artist = TOPIC_SUFFIX_PATTERN.sub("", artist).strip()
+
+    if _normalize(artist) in GENERIC_ARTISTS and " - " in title:
+        possible_artist, possible_title = title.split(" - ", 1)
+        if possible_artist.strip() and possible_title.strip():
+            artist = possible_artist.strip()
+            title = possible_title.strip()
+
+    artist = TOPIC_SUFFIX_PATTERN.sub("", artist).strip()
+    artist = FEATURE_PATTERN.sub("", artist).strip(" -–—()[]")
+    return _clean_title(title), " ".join(artist.split())
+
+
 def _copy_state(state: dict[str, Any]) -> dict[str, Any]:
     return {
         **state,
@@ -64,7 +113,7 @@ def _copy_state(state: dict[str, Any]) -> dict[str, Any]:
 
 
 class LyricsController:
-    """Fetches and caches LRCLIB lyrics for the currently playing track."""
+    """Fetches and caches lyrics from syncedlyrics and LRCLIB."""
 
     def __init__(self, client: httpx.AsyncClient | None = None) -> None:
         self._owns_client = client is None
@@ -89,8 +138,7 @@ class LyricsController:
         artist_name: str,
         duration_ms: int | None = None,
     ) -> dict[str, Any]:
-        track_name = track_name.strip()
-        artist_name = artist_name.strip()
+        track_name, artist_name = clean_query(track_name, artist_name)
         key = (_normalize(artist_name), _normalize(track_name))
         if key in self._cache:
             return _copy_state(self._cache[key])
@@ -98,34 +146,22 @@ class LyricsController:
         if not track_name or not artist_name:
             return self._cache_result(key, empty_lyrics(track_name, artist_name))
 
-        params: dict[str, str | int] = {
-            "track_name": track_name,
-            "artist_name": artist_name,
-        }
-        duration_seconds = round(duration_ms / 1_000) if duration_ms else 0
-        if 1 <= duration_seconds <= 3_600:
-            params["duration"] = duration_seconds
-
-        record, status_code = await self._request_json("/api/get", params)
-        if isinstance(record, dict):
-            result = self._from_record(record, track_name, artist_name)
-            if result["lines"]:
+        query = f"{track_name} {artist_name}"
+        synced_result = await self._search_synced(query, synced_only=True)
+        if synced_result:
+            result = self._from_text(synced_result, track_name, artist_name)
+            if result["synced"] and result["lines"]:
                 return self._cache_result(key, result)
-            if record.get("instrumental") is True:
-                return self._cache_result(
-                    key, empty_lyrics(track_name, artist_name)
-                )
-
-        if status_code is None or status_code in {429, 503} or status_code >= 500:
-            return self._cache_result(
-                key, empty_lyrics(track_name, artist_name)
-            )
 
         await asyncio.sleep(REQUEST_GAP_SECONDS)
-        search, _ = await self._request_json(
-            "/api/search",
-            {"track_name": track_name, "artist_name": artist_name},
-        )
+        plain_result = await self._search_synced(query, synced_only=False)
+        if plain_result:
+            result = self._from_text(plain_result, track_name, artist_name)
+            if result["lines"]:
+                return self._cache_result(key, result)
+
+        await asyncio.sleep(REQUEST_GAP_SECONDS)
+        search, _ = await self._request_json("/api/search", {"q": query})
         if isinstance(search, list):
             normalized_track = _normalize(track_name)
             normalized_artist = _normalize(artist_name)
@@ -136,9 +172,12 @@ class LyricsController:
                     candidate.get("trackName") or candidate.get("name") or ""
                 )
                 candidate_artist = str(candidate.get("artistName") or "")
+                cleaned_candidate_track, cleaned_candidate_artist = clean_query(
+                    candidate_track, candidate_artist
+                )
                 if (
-                    _normalize(candidate_track) == normalized_track
-                    and _normalize(candidate_artist) == normalized_artist
+                    _normalize(cleaned_candidate_track) == normalized_track
+                    and _normalize(cleaned_candidate_artist) == normalized_artist
                 ):
                     result = self._from_record(
                         candidate, track_name, artist_name
@@ -147,6 +186,20 @@ class LyricsController:
                         return self._cache_result(key, result)
 
         return self._cache_result(key, empty_lyrics(track_name, artist_name))
+
+    async def _search_synced(self, query: str, *, synced_only: bool) -> str | None:
+        try:
+            result = await asyncio.to_thread(
+                syncedlyrics.search, query, synced_only=synced_only
+            )
+        except Exception as error:
+            logger.warning(
+                "Lyrics provider search failed (synced_only=%s): %s",
+                synced_only,
+                error,
+            )
+            return None
+        return result if isinstance(result, str) and result.strip() else None
 
     async def _request_json(
         self, endpoint: str, params: dict[str, str | int]
@@ -205,6 +258,32 @@ class LyricsController:
                     "lines": lines,
                 }
 
+        return empty_lyrics(track_name, artist_name)
+
+    def _from_text(
+        self, lyrics: str, track_name: str, artist_name: str
+    ) -> dict[str, Any]:
+        synced_lines = parse_synced_lyrics(lyrics)
+        if synced_lines:
+            return {
+                "track_name": track_name,
+                "artist_name": artist_name,
+                "synced": True,
+                "lines": synced_lines,
+            }
+
+        plain_lines = [
+            {"time_ms": 0, "text": line.strip()}
+            for line in lyrics.splitlines()
+            if line.strip()
+        ]
+        if plain_lines:
+            return {
+                "track_name": track_name,
+                "artist_name": artist_name,
+                "synced": False,
+                "lines": plain_lines,
+            }
         return empty_lyrics(track_name, artist_name)
 
     def _cache_result(

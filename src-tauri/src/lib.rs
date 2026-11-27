@@ -1,10 +1,19 @@
-use std::{thread, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
 
-use tauri::{Emitter, Manager};
+use serde::Serialize;
+use tauri::{Emitter, Manager, WebviewWindow};
 
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
     Foundation::POINT,
+    UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
     UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
         SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_TOOLWINDOW,
@@ -27,9 +36,94 @@ impl Hitbox {
     }
 }
 
+#[derive(Serialize)]
+struct IslandPosition {
+    x: i32,
+    y: i32,
+}
+
+#[tauri::command]
+fn get_island_position(window: WebviewWindow) -> Result<IslandPosition, String> {
+    read_island_position(&window)
+}
+
+#[tauri::command]
+fn set_island_position(window: WebviewWindow, x: i32, y: i32) -> Result<IslandPosition, String> {
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let monitors = window
+        .available_monitors()
+        .map_err(|error| error.to_string())?;
+    let target_x = i64::from(x);
+    let target_y = i64::from(y);
+    let target_right = target_x + i64::from(size.width);
+    let target_bottom = target_y + i64::from(size.height);
+    let fits_monitor = monitors.iter().any(|monitor| {
+        let monitor_position = monitor.position();
+        let monitor_size = monitor.size();
+        target_x >= i64::from(monitor_position.x)
+            && target_y >= i64::from(monitor_position.y)
+            && target_right <= i64::from(monitor_position.x) + i64::from(monitor_size.width)
+            && target_bottom <= i64::from(monitor_position.y) + i64::from(monitor_size.height)
+    });
+
+    let position = if fits_monitor {
+        tauri::PhysicalPosition::new(x, y)
+    } else {
+        centered_top_position(&window)?
+    };
+    window
+        .set_position(position)
+        .map_err(|error| error.to_string())?;
+    read_island_position(&window)
+}
+
+#[tauri::command]
+fn reset_island_position(window: WebviewWindow) -> Result<IslandPosition, String> {
+    let position = centered_top_position(&window)?;
+    window
+        .set_position(position)
+        .map_err(|error| error.to_string())?;
+    read_island_position(&window)
+}
+
+#[tauri::command]
+fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool) {
+    state.inner().store(dragging, Ordering::Release);
+}
+
+fn read_island_position(window: &WebviewWindow) -> Result<IslandPosition, String> {
+    let position = window.outer_position().map_err(|error| error.to_string())?;
+    Ok(IslandPosition {
+        x: position.x,
+        y: position.y,
+    })
+}
+
+fn centered_top_position(window: &WebviewWindow) -> Result<tauri::PhysicalPosition<i32>, String> {
+    let monitor = window
+        .primary_monitor()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "Primary monitor was not found.".to_string())?;
+    let window_size = window.outer_size().map_err(|error| error.to_string())?;
+    let monitor_position = monitor.position();
+    let monitor_size = monitor.size();
+    let x = i64::from(monitor_position.x)
+        + (i64::from(monitor_size.width) - i64::from(window_size.width)) / 2;
+    let x = i32::try_from(x).map_err(|error| error.to_string())?;
+
+    Ok(tauri::PhysicalPosition::new(x, monitor_position.y))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Arc::new(AtomicBool::new(false)))
+        .invoke_handler(tauri::generate_handler![
+            get_island_position,
+            set_island_position,
+            reset_island_position,
+            set_island_dragging
+        ])
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -53,18 +147,8 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     let window = app
         .get_webview_window("main")
         .ok_or("main webview window was not created")?;
-    let monitor = window
-        .primary_monitor()?
-        .ok_or("primary monitor was not found")?;
-    let scale_factor = monitor.scale_factor();
-    let monitor_position = monitor.position();
-    let monitor_size = monitor.size();
-    let physical_width = (600.0 * scale_factor).round() as i32;
-    let physical_height = (320.0 * scale_factor).round() as i32;
-    let window_x = monitor_position.x + (monitor_size.width as i32 - physical_width) / 2;
-    let window_y = monitor_position.y;
-
-    window.set_position(tauri::PhysicalPosition::new(window_x, window_y))?;
+    let initial_position = centered_top_position(&window).map_err(std::io::Error::other)?;
+    window.set_position(initial_position)?;
     window.set_ignore_cursor_events(true)?;
 
     let hwnd = window.hwnd()?;
@@ -86,20 +170,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         );
     }
 
-    let closed_hitbox = Hitbox {
-        left: monitor_position.x
-            + (monitor_size.width as i32 - (200.0 * scale_factor).round() as i32) / 2,
-        top: monitor_position.y + (8.0 * scale_factor).round() as i32,
-        right: monitor_position.x
-            + (monitor_size.width as i32 + (200.0 * scale_factor).round() as i32) / 2,
-        bottom: monitor_position.y + (42.0 * scale_factor).round() as i32,
-    };
-    let expanded_hitbox = Hitbox {
-        left: window_x,
-        top: window_y,
-        right: window_x + physical_width,
-        bottom: window_y + physical_height,
-    };
+    let dragging = app.state::<Arc<AtomicBool>>().inner().clone();
     let window_for_thread = window.clone();
     let app_handle = app.handle().clone();
 
@@ -108,26 +179,70 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     thread::spawn(move || {
         let mut expanded = false;
         loop {
-            let mut cursor = POINT { x: 0, y: 0 };
-            if unsafe { GetCursorPos(&mut cursor) } != 0 {
-                let inside = if expanded {
-                    expanded_hitbox.contains(cursor)
-                } else {
-                    closed_hitbox.contains(cursor)
-                };
+            if dragging.load(Ordering::Acquire) {
+                let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
+                if left_button_down {
+                    thread::sleep(Duration::from_millis(30));
+                    continue;
+                }
 
-                if inside != expanded {
-                    match window_for_thread.set_ignore_cursor_events(!inside) {
-                        Ok(()) => {
-                            expanded = inside;
-                            if let Err(error) = app_handle.emit("island-state", expanded) {
-                                log::error!("Unable to emit island-state event: {error}");
+                dragging.store(false, Ordering::Release);
+                if let Err(error) = app_handle.emit("island-dragging", false) {
+                    log::error!("Unable to emit island-dragging event: {error}");
+                }
+            }
+
+            let bounds = window_for_thread
+                .outer_position()
+                .and_then(|position| window_for_thread.outer_size().map(|size| (position, size)))
+                .and_then(|(position, size)| {
+                    window_for_thread
+                        .scale_factor()
+                        .map(|scale_factor| (position, size, scale_factor))
+                });
+
+            match bounds {
+                Ok((position, size, scale_factor)) => {
+                    let window_width = size.width as i32;
+                    let window_height = size.height as i32;
+                    let pill_width = (200.0 * scale_factor).round() as i32;
+                    let closed_hitbox = Hitbox {
+                        left: position.x + (window_width - pill_width) / 2,
+                        top: position.y + (8.0 * scale_factor).round() as i32,
+                        right: position.x + (window_width + pill_width) / 2,
+                        bottom: position.y + (42.0 * scale_factor).round() as i32,
+                    };
+                    let expanded_hitbox = Hitbox {
+                        left: position.x,
+                        top: position.y,
+                        right: position.x + window_width,
+                        bottom: position.y + window_height,
+                    };
+                    let mut cursor = POINT { x: 0, y: 0 };
+                    if unsafe { GetCursorPos(&mut cursor) } != 0 {
+                        let inside = if expanded {
+                            expanded_hitbox.contains(cursor)
+                        } else {
+                            closed_hitbox.contains(cursor)
+                        };
+
+                        if inside != expanded {
+                            match window_for_thread.set_ignore_cursor_events(!inside) {
+                                Ok(()) => {
+                                    expanded = inside;
+                                    if let Err(error) = app_handle.emit("island-state", expanded) {
+                                        log::error!("Unable to emit island-state event: {error}");
+                                    }
+                                }
+                                Err(error) => {
+                                    log::error!("Unable to update cursor event handling: {error}")
+                                }
                             }
                         }
-                        Err(error) => {
-                            log::error!("Unable to update cursor event handling: {error}")
-                        }
                     }
+                }
+                Err(error) => {
+                    log::warn!("Unable to read island bounds for hover detection: {error}");
                 }
             }
 

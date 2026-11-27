@@ -5,7 +5,11 @@
     [attr.aria-expanded]="expanded()"
     aria-label="NotchUI"
   >
-    <div class="island__compact" aria-label="Riproduzione in corso">
+    <div
+      class="island__compact"
+      [class.island__compact--idle]="!socket.media().active"
+      aria-label="Riproduzione in corso"
+    >
       @if (socket.media().thumbnail; as thumbnail) {
         <img class="compact__cover" [src]="thumbnail" alt="" aria-hidden="true" />
       } @else {
@@ -21,9 +25,27 @@
       }
       @if (socket.media().active) {
         <span class="compact__time">{{ formatPlaybackTime(socket.elapsedMs()) }}</span>
-      } @else {
-        <span class="compact__idle">NOTCHUI</span>
       }
+    </div>
+
+    <div class="island__drag-header">
+      <button
+        class="island__drag-handle"
+        type="button"
+        aria-label="Trascina per spostare l'isola"
+        title="Trascina per spostare l'isola"
+        [disabled]="islandPosition.locked()"
+        (mousedown)="islandPosition.startDragging($event)"
+      >
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="4" r="1" />
+          <circle cx="11" cy="4" r="1" />
+          <circle cx="5" cy="8" r="1" />
+          <circle cx="11" cy="8" r="1" />
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="11" cy="12" r="1" />
+        </svg>
+      </button>
     </div>
 
     <nav class="tabs" aria-label="Sezioni">

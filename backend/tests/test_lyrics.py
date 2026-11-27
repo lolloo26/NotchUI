@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from modules.lyrics import LyricsController, LRCLIB_USER_AGENT, parse_synced_lyrics
+from modules.lyrics import (
+    LyricsController,
+    LRCLIB_USER_AGENT,
+    clean_query,
+    parse_synced_lyrics,
+)
 
 
 class LyricsControllerTests(unittest.IsolatedAsyncioTestCase):
@@ -27,39 +33,70 @@ class LyricsControllerTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
-    async def test_get_parses_synced_lyrics_and_caches_result(self) -> None:
+    def test_clean_query_removes_platform_tags_and_recovers_artist(self) -> None:
+        self.assertEqual(
+            clean_query(
+                "Artist Name - Track (Official Video) [HD] "
+                "(Remastered 2021) (feat. Guest)",
+                "YouTube - Topic",
+            ),
+            ("Track", "Artist Name"),
+        )
+        self.assertEqual(
+            clean_query("Track ft. Guest", "Artist - Topic"),
+            ("Track", "Artist"),
+        )
+
+    async def test_syncedlyrics_searches_first_and_caches_clean_query(self) -> None:
+        controller = await self.make_controller(
+            lambda request: httpx.Response(404, json={})
+        )
+        lyrics = "[00:01.20]First line"
+
+        with patch(
+            "modules.lyrics.syncedlyrics.search", return_value=lyrics
+        ) as search:
+            result = await controller.get_lyrics(
+                "Track (Official Audio)", "Artist - Topic"
+            )
+            cached = await controller.get_lyrics("Track", "Artist")
+
+        self.assertEqual(result["lines"], [{"time_ms": 1_200, "text": "First line"}])
+        self.assertTrue(result["synced"])
+        self.assertEqual(cached, result)
+        search.assert_called_once_with("Track Artist", synced_only=True)
+
+    async def test_unsynced_provider_fallback_returns_plain_lines(self) -> None:
+        controller = await self.make_controller(
+            lambda request: httpx.Response(404, json={})
+        )
+        with (
+            patch(
+                "modules.lyrics.syncedlyrics.search",
+                side_effect=[None, "First line\nSecond line"],
+            ) as search,
+            patch("modules.lyrics.asyncio.sleep", new_callable=AsyncMock),
+        ):
+            result = await controller.get_lyrics("Song", "Artist")
+
+        self.assertFalse(result["synced"])
+        self.assertEqual(
+            result["lines"],
+            [
+                {"time_ms": 0, "text": "First line"},
+                {"time_ms": 0, "text": "Second line"},
+            ],
+        )
+        self.assertEqual(
+            [call.kwargs["synced_only"] for call in search.call_args_list],
+            [True, False],
+        )
+
+    async def test_lrclib_search_uses_clean_query_and_returns_plain_lyrics(self) -> None:
         requests: list[httpx.Request] = []
 
         def handler(request: httpx.Request) -> httpx.Response:
             requests.append(request)
-            return httpx.Response(
-                200,
-                json={
-                    "trackName": "Song",
-                    "artistName": "Artist",
-                    "syncedLyrics": "[00:01.20]First line",
-                    "plainLyrics": "First line",
-                },
-            )
-
-        controller = await self.make_controller(handler)
-        result = await controller.get_lyrics("Song", "Artist", 185_000)
-        result["lines"][0]["text"] = "mutated"
-        cached = await controller.get_lyrics(" song ", " artist ", 185_000)
-
-        self.assertEqual(cached["lines"], [{"time_ms": 1_200, "text": "First line"}])
-        self.assertTrue(cached["synced"])
-        self.assertEqual(len(requests), 1)
-        self.assertEqual(requests[0].url.params["duration"], "185")
-        self.assertEqual(requests[0].headers["user-agent"], LRCLIB_USER_AGENT)
-
-    async def test_search_fallback_returns_plain_lyrics(self) -> None:
-        endpoints: list[str] = []
-
-        def handler(request: httpx.Request) -> httpx.Response:
-            endpoints.append(request.url.path)
-            if request.url.path.endswith("/api/get"):
-                return httpx.Response(404, json={"message": "not found"})
             return httpx.Response(
                 200,
                 json=[
@@ -72,9 +109,14 @@ class LyricsControllerTests(unittest.IsolatedAsyncioTestCase):
             )
 
         controller = await self.make_controller(handler)
-        result = await controller.get_lyrics("Song", "Artist")
+        with (
+            patch("modules.lyrics.syncedlyrics.search", return_value=None),
+            patch("modules.lyrics.asyncio.sleep", new_callable=AsyncMock),
+        ):
+            result = await controller.get_lyrics(
+                "Song (Official Video)", "Artist - Topic"
+            )
 
-        self.assertEqual(endpoints, ["/api/get", "/api/search"])
         self.assertFalse(result["synced"])
         self.assertEqual(
             result["lines"],
@@ -83,31 +125,33 @@ class LyricsControllerTests(unittest.IsolatedAsyncioTestCase):
                 {"time_ms": 0, "text": "Second line"},
             ],
         )
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0].url.path, "/api/search")
+        self.assertEqual(requests[0].url.params["q"], "Song Artist")
+        self.assertEqual(requests[0].headers["user-agent"], LRCLIB_USER_AGENT)
 
-    async def test_not_found_is_cached_and_rate_limit_skips_search(self) -> None:
-        requests: list[str] = []
+    async def test_provider_failure_falls_back_to_lrclib_and_caches_miss(self) -> None:
+        requests: list[httpx.Request] = []
 
-        def not_found(request: httpx.Request) -> httpx.Response:
-            requests.append(request.url.path)
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
             return httpx.Response(404, json={})
 
-        controller = await self.make_controller(not_found)
-        self.assertEqual((await controller.get_lyrics("Song", "Artist"))["lines"], [])
-        self.assertEqual((await controller.get_lyrics("Song", "Artist"))["lines"], [])
-        self.assertEqual(requests, ["/api/get", "/api/search"])
+        controller = await self.make_controller(handler)
+        with (
+            patch(
+                "modules.lyrics.syncedlyrics.search",
+                side_effect=RuntimeError("provider unavailable"),
+            ) as search,
+            patch("modules.lyrics.asyncio.sleep", new_callable=AsyncMock),
+        ):
+            result = await controller.get_lyrics("Song", "Artist")
+            cached = await controller.get_lyrics("Song", "Artist")
 
-        rate_limited: list[str] = []
-
-        def too_many_requests(request: httpx.Request) -> httpx.Response:
-            rate_limited.append(request.url.path)
-            return httpx.Response(429, json={})
-
-        limited_controller = await self.make_controller(too_many_requests)
-        self.assertEqual(
-            (await limited_controller.get_lyrics("Other song", "Artist"))["lines"],
-            [],
-        )
-        self.assertEqual(rate_limited, ["/api/get"])
+        self.assertEqual(result["lines"], [])
+        self.assertEqual(cached["lines"], [])
+        self.assertEqual(search.call_count, 2)
+        self.assertEqual(len(requests), 1)
 
 
 if __name__ == "__main__":

@@ -88,11 +88,11 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     let closed_hitbox = Hitbox {
         left: monitor_position.x
-            + (monitor_size.width as i32 - (190.0 * scale_factor).round() as i32) / 2,
+            + (monitor_size.width as i32 - (200.0 * scale_factor).round() as i32) / 2,
         top: monitor_position.y + (8.0 * scale_factor).round() as i32,
         right: monitor_position.x
-            + (monitor_size.width as i32 + (190.0 * scale_factor).round() as i32) / 2,
-        bottom: monitor_position.y + (50.0 * scale_factor).round() as i32,
+            + (monitor_size.width as i32 + (200.0 * scale_factor).round() as i32) / 2,
+        bottom: monitor_position.y + (42.0 * scale_factor).round() as i32,
     };
     let expanded_hitbox = Hitbox {
         left: window_x,

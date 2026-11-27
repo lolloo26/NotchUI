@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from datetime import timedelta
 from types import SimpleNamespace
 
 from modules.media import MediaController, _image_data_uri, _status_name
@@ -17,6 +18,11 @@ class FakeSession:
             thumbnail=None,
         )
         self.playback_info = SimpleNamespace(playback_status=4)
+        self.timeline_properties = SimpleNamespace(
+            position=timedelta(seconds=84),
+            start_time=timedelta(0),
+            end_time=timedelta(seconds=190),
+        )
         self.commands: list[str] = []
 
     async def try_get_media_properties_async(self) -> SimpleNamespace:
@@ -24,6 +30,9 @@ class FakeSession:
 
     def get_playback_info(self) -> SimpleNamespace:
         return self.playback_info
+
+    def get_timeline_properties(self) -> SimpleNamespace:
+        return self.timeline_properties
 
     async def try_toggle_play_pause_async(self) -> bool:
         self.commands.append("play_pause")
@@ -66,11 +75,26 @@ class MediaControllerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["artist"], "An artist")
         self.assertEqual(state["status"], "playing")
         self.assertEqual(state["app_id"], "TestPlayer.exe")
+        self.assertEqual(state["position_ms"], 84_000)
+        self.assertEqual(state["duration_ms"], 190_000)
+        self.assertGreater(state["last_updated_at"], 0)
         self.assertIsNone(await controller.refresh())
 
         session.playback_info.playback_status = 5
         updated_state = await controller.refresh()
         self.assertEqual(updated_state["status"], "paused")
+        self.assertIsNotNone(updated_state["last_updated_at"])
+
+    async def test_missing_timeline_properties_falls_back_to_zero(self) -> None:
+        session = FakeSession()
+        session.get_timeline_properties = None
+        controller = MediaController(FakeManager(session))
+
+        state = await controller.refresh()
+
+        self.assertEqual(state["position_ms"], 0)
+        self.assertEqual(state["duration_ms"], 0)
+        self.assertGreater(state["last_updated_at"], 0)
 
     async def test_media_commands_use_current_session(self) -> None:
         session = FakeSession()

@@ -28,7 +28,7 @@
 
 .stats-panel__heading h2 {
   margin: 0;
-  color: #f4f3f8;
+  color: rgb(var(--island-text-rgb));
   font-size: 12px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -39,22 +39,22 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #7e8390;
+  color: rgb(var(--island-muted-rgb));
   font-size: 8px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
 .stats-live {
-  color: #8bd9b1;
+  color: rgb(var(--island-positive-rgb));
 }
 
 .stats-live span {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: #68d6a1;
-  box-shadow: 0 0 7px rgb(104 214 161 / 48%);
+  background: rgb(var(--island-positive-rgb));
+  box-shadow: 0 0 7px rgb(var(--island-positive-rgb) / 0.48);
 }
 
 .stats-list {
@@ -75,12 +75,12 @@
 
 .stats-item__heading {
   min-height: 13px;
-  color: #cac9d2;
+  color: rgb(var(--island-muted-rgb));
   font-size: 10px;
 }
 
 .stats-item__heading strong {
-  color: #eeedf3;
+  color: rgb(var(--island-text-rgb));
   font-size: 10px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -90,7 +90,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: 4px;
-  background: rgb(255 255 255 / 8%);
+  background: rgb(var(--island-text-rgb) / 0.12);
 }
 
 .stats-fill {
@@ -101,21 +101,21 @@
 }
 
 .stats-fill--cpu {
-  background: #aa9bff;
+  background: rgb(var(--island-accent-rgb));
 }
 
 .stats-fill--ram {
-  background: #80c9d1;
+  background: rgb(var(--island-info-rgb));
 }
 
 .stats-fill--gpu {
-  background: #a99cff;
+  background: rgb(var(--island-accent-rgb));
 }
 
 .stats-item__detail {
   gap: 8px;
   min-width: 0;
-  color: #85858f;
+  color: rgb(var(--island-muted-rgb));
   font-size: 9px;
   font-variant-numeric: tabular-nums;
 }
@@ -128,13 +128,13 @@
 
 .stats-muted,
 .stats-unavailable {
-  color: #85858f;
+  color: rgb(var(--island-muted-rgb));
   font-size: 9px;
 }
 
 .stats-refresh {
   align-self: flex-end;
-  color: #70707c;
+  color: rgb(var(--island-muted-rgb) / 0.72);
   font-size: 8px;
 }
 
@@ -153,9 +153,9 @@
   border-radius: 4px;
   background: linear-gradient(
     90deg,
-    rgb(255 255 255 / 6%) 35%,
-    rgb(255 255 255 / 11%) 50%,
-    rgb(255 255 255 / 6%) 65%
+    rgb(var(--island-text-rgb) / 0.06) 35%,
+    rgb(var(--island-text-rgb) / 0.11) 50%,
+    rgb(var(--island-text-rgb) / 0.06) 65%
   );
   background-size: 200% 100%;
   animation: stats-loading 1.6s ease-in-out infinite;

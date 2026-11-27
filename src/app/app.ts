@@ -2,20 +2,22 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
 import { PcStats } from './pc-stats/pc-stats';
+import { AppearanceSettings } from './settings/appearance-settings';
 import { IslandSocketService } from './services/island-socket.service';
+import { ThemeSettingsService } from './services/theme-settings.service';
 
-type TabId = 'music' | 'shelf' | 'notes' | 'stats';
+type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
 
 @Component({
-  imports: [PcStats],
+  imports: [AppearanceSettings, PcStats],
   selector: 'app-root',
-  styleUrl: './app.css',
   templateUrl: './app.html',
 })
 export class App {
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
 
+  protected readonly themeSettings = inject(ThemeSettingsService);
   protected readonly socket = inject(IslandSocketService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
@@ -24,6 +26,7 @@ export class App {
     { id: 'shelf', label: 'Mensola', icon: '▤' },
     { id: 'notes', label: 'Appunti', icon: '✎' },
     { id: 'stats', label: 'PC Stats', icon: '▥' },
+    { id: 'settings', label: 'Impostazioni', icon: '' },
   ];
 
   constructor() {
@@ -40,5 +43,17 @@ export class App {
 
   protected selectTab(tab: TabId): void {
     this.activeTab.set(tab);
+  }
+
+  protected formatPlaybackTime(milliseconds: number): string {
+    const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1_000);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    if (totalMinutes >= 60) {
+      const hours = Math.floor(totalMinutes / 60);
+      const minutes = String(totalMinutes % 60).padStart(2, '0');
+      return `${hours}:${minutes}:${seconds}`;
+    }
+    return `${totalMinutes}:${seconds}`;
   }
 }

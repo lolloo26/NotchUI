@@ -1,0 +1,92 @@
+<section class="appearance-panel" aria-labelledby="appearance-title">
+  <header class="appearance-heading">
+    <div>
+      <h2 id="appearance-title">Impostazioni</h2>
+      <span>Modifica il vetro in tempo reale</span>
+    </div>
+    <button class="reset-button" type="button" (click)="theme.reset()">Ripristina default</button>
+  </header>
+
+  <div class="appearance-layout">
+    <div class="appearance-column">
+      <fieldset class="appearance-group">
+        <legend>Preset rapidi</legend>
+        <div class="preset-grid">
+          @for (preset of presets; track preset.id) {
+            <button
+              class="preset-button"
+              [class.preset-button--selected]="theme.settings().preset === preset.id"
+              [attr.aria-pressed]="theme.settings().preset === preset.id"
+              type="button"
+              (click)="theme.setPreset(preset.id)"
+            >
+              <span class="preset-swatch" [style.background-color]="preset.color"></span>
+              <span class="preset-copy">
+                <strong>{{ preset.label }}</strong>
+                <span>{{ preset.description }}</span>
+              </span>
+            </button>
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="appearance-group">
+        <legend>
+          <label for="appearance-opacity">Opacità sfondo</label>
+          <output for="appearance-opacity">
+            {{ theme.settings().opacity * 100 | number: '1.0-0' }}%
+          </output>
+        </legend>
+        <input
+          id="appearance-opacity"
+          type="range"
+          min="0.15"
+          max="0.95"
+          step="0.01"
+          [value]="theme.settings().opacity"
+          (input)="changeOpacity($event)"
+        />
+      </fieldset>
+    </div>
+
+    <div class="appearance-column">
+      <fieldset class="appearance-group">
+        <legend>
+          <label for="appearance-glass">Intensità vetro</label>
+          <output for="appearance-glass">{{ theme.settings().blur }} px</output>
+        </legend>
+        <input
+          id="appearance-glass"
+          type="range"
+          min="0"
+          max="32"
+          step="1"
+          [value]="theme.settings().blur"
+          (input)="changeGlassIntensity($event)"
+        />
+        <span class="control-hint">Blur e riflessi del bordo</span>
+      </fieldset>
+
+      <fieldset class="appearance-group">
+        <legend>Colore di sfondo</legend>
+        <div class="color-options">
+          @for (color of colors; track color.value) {
+            <button
+              class="color-swatch"
+              [class.color-swatch--selected]="theme.settings().color === color.value"
+              [style.background-color]="color.value"
+              [attr.aria-label]="color.name"
+              [attr.aria-pressed]="theme.settings().color === color.value"
+              [title]="color.name"
+              type="button"
+              (click)="theme.setColor(color.value)"
+            ></button>
+          }
+          <label class="color-picker" aria-label="Scegli un colore personalizzato">
+            <input type="color" [value]="theme.settings().color" (input)="changeColor($event)" />
+          </label>
+        </div>
+      </fieldset>
+    </div>
+  </div>
+</section>

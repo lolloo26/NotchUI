@@ -11,6 +11,9 @@ export interface MediaState {
   status: MediaStatus;
   thumbnail: string | null;
   app_id: string | null;
+  position_ms: number;
+  duration_ms: number;
+  last_updated_at: number;
 }
 
 export interface SystemStats {
@@ -54,6 +57,9 @@ const EMPTY_MEDIA: MediaState = {
   status: 'stopped',
   thumbnail: null,
   app_id: null,
+  position_ms: 0,
+  duration_ms: 0,
+  last_updated_at: 0,
 };
 
 function isMediaState(value: unknown): value is MediaState {
@@ -70,7 +76,13 @@ function isMediaState(value: unknown): value is MediaState {
       media['status'] === 'paused' ||
       media['status'] === 'stopped') &&
     (typeof media['thumbnail'] === 'string' || media['thumbnail'] === null) &&
-    (typeof media['app_id'] === 'string' || media['app_id'] === null)
+    (typeof media['app_id'] === 'string' || media['app_id'] === null) &&
+    typeof media['position_ms'] === 'number' &&
+    Number.isFinite(media['position_ms']) &&
+    typeof media['duration_ms'] === 'number' &&
+    Number.isFinite(media['duration_ms']) &&
+    typeof media['last_updated_at'] === 'number' &&
+    Number.isFinite(media['last_updated_at'])
   );
 }
 
@@ -104,10 +116,12 @@ export class IslandSocketService {
   private readonly destroyRef = inject(DestroyRef);
   private socket: WebSocket | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private playbackTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectAttempts = 0;
   private destroyed = false;
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
+  readonly elapsedMs = signal(0);
   readonly stats = signal<SystemStats | null>(null);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
@@ -116,6 +130,7 @@ export class IslandSocketService {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       this.clearReconnectTimer();
+      this.clearPlaybackTimer();
       this.socket?.close();
       this.socket = null;
     });
@@ -175,7 +190,10 @@ export class IslandSocketService {
       const message = parsed;
       const data = message.data;
       if (message.type === 'media_update' && isMediaState(data)) {
-        this.zone.run(() => this.media.set(data));
+        this.zone.run(() => {
+          this.media.set(data);
+          this.syncPlaybackTimer(data);
+        });
       } else if (message.type === 'stats_update' && isSystemStats(data)) {
         this.zone.run(() => this.stats.set(data));
       } else if (message.type === 'command_result') {
@@ -209,6 +227,42 @@ export class IslandSocketService {
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+  }
+
+  private syncPlaybackTimer(media: MediaState): void {
+    const latency =
+      media.status === 'playing' && media.last_updated_at > 0
+        ? Math.max(0, Date.now() - media.last_updated_at)
+        : 0;
+    const position = Math.max(0, media.position_ms + latency);
+    this.elapsedMs.set(media.duration_ms > 0 ? Math.min(position, media.duration_ms) : position);
+
+    if (!media.active || media.status !== 'playing') {
+      this.clearPlaybackTimer();
+      return;
+    }
+
+    if (this.playbackTimer === null) {
+      this.playbackTimer = setInterval(() => {
+        this.zone.run(() => {
+          const duration = this.media().duration_ms;
+          const nextPosition = this.elapsedMs() + 1_000;
+          if (duration > 0 && nextPosition >= duration) {
+            this.elapsedMs.set(duration);
+            this.clearPlaybackTimer();
+            return;
+          }
+          this.elapsedMs.set(nextPosition);
+        });
+      }, 1_000);
+    }
+  }
+
+  private clearPlaybackTimer(): void {
+    if (this.playbackTimer !== null) {
+      clearInterval(this.playbackTimer);
+      this.playbackTimer = null;
     }
   }
 }

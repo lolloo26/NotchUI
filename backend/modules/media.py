@@ -5,6 +5,7 @@ import base64
 import importlib
 import logging
 import sys
+import time
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,20 @@ def _empty_state() -> dict[str, Any]:
         "status": "stopped",
         "thumbnail": None,
         "app_id": None,
+        "position_ms": 0,
+        "duration_ms": 0,
+        "last_updated_at": 0,
     }
+
+
+def _time_span_ms(value: Any) -> int:
+    total_seconds = getattr(value, "total_seconds", None)
+    if not callable(total_seconds):
+        return 0
+    try:
+        return max(0, int(total_seconds() * 1000))
+    except (OverflowError, TypeError, ValueError):
+        return 0
 
 
 def _status_name(playback_status: Any) -> str:
@@ -68,6 +82,7 @@ class MediaController:
         self._state = _empty_state()
         self._thumbnail_key: tuple[str, str, str] | None = None
         self._thumbnail: str | None = None
+        self._timeline_error_reported = False
         self._changed = asyncio.Event()
 
     @property
@@ -122,6 +137,7 @@ class MediaController:
                     )
 
                 playback_info = session.get_playback_info()
+                position_ms, duration_ms = self._read_timeline(session)
                 next_state = {
                     "active": True,
                     "title": title,
@@ -131,14 +147,49 @@ class MediaController:
                     ),
                     "thumbnail": self._thumbnail,
                     "app_id": app_id or None,
+                    "position_ms": position_ms,
+                    "duration_ms": duration_ms,
                 }
 
-        if next_state == self._state:
+        next_content = {
+            key: value for key, value in next_state.items() if key != "last_updated_at"
+        }
+        current_content = {
+            key: value for key, value in self._state.items() if key != "last_updated_at"
+        }
+        if next_content == current_content:
             return None
 
+        next_state["last_updated_at"] = (
+            time.time_ns() // 1_000_000 if next_state["active"] else 0
+        )
         self._state = next_state
         self._changed.set()
         return self.state
+
+    def _read_timeline(self, session: Any) -> tuple[int, int]:
+        get_timeline = getattr(session, "get_timeline_properties", None)
+        if not callable(get_timeline):
+            return 0, 0
+
+        try:
+            timeline = get_timeline()
+            position_ms = _time_span_ms(getattr(timeline, "position", None))
+            start_ms = _time_span_ms(getattr(timeline, "start_time", None))
+            end_ms = _time_span_ms(getattr(timeline, "end_time", None))
+            self._timeline_error_reported = False
+            duration_ms = max(0, end_ms - start_ms)
+            if duration_ms:
+                position_ms = min(position_ms, duration_ms)
+            return position_ms, duration_ms
+        except Exception as error:
+            if not self._timeline_error_reported:
+                logger.warning(
+                    "Unable to read the SMTC timeline; position is unavailable: %s",
+                    error,
+                )
+                self._timeline_error_reported = True
+            return 0, 0
 
     async def wait_for_change(self) -> dict[str, Any]:
         await self._changed.wait()

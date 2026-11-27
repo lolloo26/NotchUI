@@ -67,6 +67,18 @@ export interface SystemStats {
   gpu_vram_total_gb: number | null;
 }
 
+export interface LyricsLine {
+  time_ms: number;
+  text: string;
+}
+
+export interface LyricsState {
+  track_name: string;
+  artist_name: string;
+  synced: boolean;
+  lines: LyricsLine[];
+}
+
 interface ServerMessage {
   type: string;
   data?: unknown;
@@ -101,6 +113,13 @@ const EMPTY_MEDIA: MediaState = {
   position_ms: 0,
   duration_ms: 0,
   last_updated_at: 0,
+};
+
+const EMPTY_LYRICS: LyricsState = {
+  track_name: '',
+  artist_name: '',
+  synced: false,
+  lines: [],
 };
 
 function isMediaState(value: unknown): value is MediaState {
@@ -151,6 +170,36 @@ function isSystemStats(value: unknown): value is SystemStats {
   );
 }
 
+function isLyricsState(value: unknown): value is LyricsState {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const lyrics = value as Record<string, unknown>;
+  const lines = lyrics['lines'];
+  return (
+    typeof lyrics['track_name'] === 'string' &&
+    typeof lyrics['artist_name'] === 'string' &&
+    typeof lyrics['synced'] === 'boolean' &&
+    Array.isArray(lines) &&
+    lines.every(isLyricsLine)
+  );
+}
+
+function isLyricsLine(value: unknown): value is LyricsLine {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  const line = value as Record<string, unknown>;
+  return (
+    typeof line['time_ms'] === 'number' &&
+    Number.isInteger(line['time_ms']) &&
+    line['time_ms'] >= 0 &&
+    typeof line['text'] === 'string'
+  );
+}
+
 function isEqualizerState(value: unknown): value is EqualizerState {
   if (typeof value !== 'object' || value === null) {
     return false;
@@ -185,6 +234,7 @@ export class IslandSocketService {
   private destroyed = false;
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
+  readonly lyrics = signal<LyricsState>(EMPTY_LYRICS);
   readonly elapsedMs = signal(0);
   readonly stats = signal<SystemStats | null>(null);
   readonly equalizer = signal<EqualizerState | null>(null);
@@ -279,6 +329,8 @@ export class IslandSocketService {
           this.media.set(data);
           this.syncPlaybackTimer(data);
         });
+      } else if (message.type === 'lyrics_update' && isLyricsState(data)) {
+        this.zone.run(() => this.lyrics.set(data));
       } else if (message.type === 'stats_update' && isSystemStats(data)) {
         this.zone.run(() => this.stats.set(data));
       } else if (message.type === 'equalizer_state' && isEqualizerState(data)) {

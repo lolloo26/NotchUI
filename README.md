@@ -33,3 +33,6 @@ successivo. La scheda PC Stats mostra CPU e memoria RAM e, quando disponibile,
 utilizzo, temperatura e VRAM della GPU NVIDIA. Il tab Musica include un
 equalizzatore a dieci bande con preset salvati localmente; se Equalizer APO è
 installato, NotchUI applica i valori tramite la sua configurazione.
+Il pannello Musica può mostrare i testi da LRCLIB: per la ricerca invia
+all'API il titolo e l'artista del brano corrente, memorizzando i risultati
+in cache solo in memoria.

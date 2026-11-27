@@ -11,6 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from modules.equalizer import EqualizerController
+from modules.lyrics import LyricsController, empty_lyrics
 from modules.media import MediaController
 from modules.stats import StatsCollector, run_stats_updates
 
@@ -29,6 +30,7 @@ EQUALIZER_COMMANDS = {"eq_set_preset", "eq_set_bands"}
 
 media = MediaController()
 equalizer = EqualizerController()
+lyrics = LyricsController()
 stats_collector = StatsCollector()
 clients: set[WebSocket] = set()
 
@@ -50,9 +52,84 @@ async def broadcast_media_update(state: dict[str, Any]) -> None:
 
 
 async def publish_media_changes() -> None:
-    while True:
-        state = await media.wait_for_change()
-        await broadcast_media_update(state)
+    current_state = media.state
+    current_track = _lyrics_track_key(current_state)
+    lyrics_task: asyncio.Task[None] | None = None
+
+    if current_track is None:
+        lyrics.set_state(empty_lyrics())
+    else:
+        lyrics.set_state(
+            empty_lyrics(current_track[1], current_track[0])
+        )
+        lyrics_task = asyncio.create_task(
+            _load_lyrics(current_track, current_state["duration_ms"]),
+            name="initial-track-lyrics",
+        )
+
+    try:
+        while True:
+            state = await media.wait_for_change()
+            await broadcast_media_update(state)
+
+            next_track = _lyrics_track_key(state)
+            if next_track == current_track:
+                continue
+
+            current_track = next_track
+            if lyrics_task is not None:
+                lyrics_task.cancel()
+                await asyncio.gather(lyrics_task, return_exceptions=True)
+
+            if current_track is None:
+                next_lyrics = empty_lyrics()
+                lyrics.set_state(next_lyrics)
+                await broadcast_message(
+                    {"type": "lyrics_update", "data": next_lyrics}
+                )
+                lyrics_task = None
+                continue
+
+            next_lyrics = empty_lyrics(current_track[1], current_track[0])
+            lyrics.set_state(next_lyrics)
+            await broadcast_message(
+                {"type": "lyrics_update", "data": next_lyrics}
+            )
+            lyrics_task = asyncio.create_task(
+                _load_lyrics(current_track, state["duration_ms"]),
+                name="track-lyrics",
+            )
+    finally:
+        if lyrics_task is not None:
+            lyrics_task.cancel()
+            await asyncio.gather(lyrics_task, return_exceptions=True)
+
+
+def _lyrics_track_key(state: dict[str, Any]) -> tuple[str, str] | None:
+    title = str(state.get("title") or "").strip()
+    artist = str(state.get("artist") or "").strip()
+    if not state.get("active") or not title:
+        return None
+    return artist, title
+
+
+async def _load_lyrics(
+    track: tuple[str, str], duration_ms: int | None
+) -> None:
+    artist, title = track
+    try:
+        result = await lyrics.get_lyrics(title, artist, duration_ms)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("Unable to load lyrics for the current track.")
+        result = empty_lyrics(title, artist)
+
+    if _lyrics_track_key(media.state) != track:
+        return
+
+    lyrics.set_state(result)
+    await broadcast_message({"type": "lyrics_update", "data": result})
 
 
 async def publish_system_stats(snapshot: dict[str, Any]) -> None:
@@ -83,6 +160,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
             media_task, publish_task, stats_task, return_exceptions=True
         )
         stats_collector.close()
+        await lyrics.close()
 
 
 app = FastAPI(title="NotchUI Local Backend", lifespan=lifespan)
@@ -110,6 +188,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     await websocket.accept()
     clients.add(websocket)
     await websocket.send_json({"type": "media_update", "data": media.state})
+    await websocket.send_json({"type": "lyrics_update", "data": lyrics.state})
     await websocket.send_json({"type": "equalizer_state", "data": equalizer.state})
 
     try:

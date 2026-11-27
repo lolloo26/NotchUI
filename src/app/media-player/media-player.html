@@ -1,0 +1,182 @@
+<div class="placeholder">
+  <div class="placeholder__track">
+    <div class="placeholder__art">
+      @if (media().thumbnail; as thumbnail) {
+        <img [src]="thumbnail" alt="Copertina del brano" />
+      } @else {
+        <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      }
+    </div>
+    <div class="placeholder__copy">
+      <span class="eyebrow">
+        @if (connected()) {
+          @if (media().active) {
+            @if (media().status === 'playing') {
+              IN RIPRODUZIONE
+            } @else if (media().status === 'paused') {
+              IN PAUSA
+            } @else {
+              NON IN RIPRODUZIONE
+            }
+          } @else {
+            NESSUN CONTENUTO MULTIMEDIALE
+          }
+        } @else {
+          CONNESSIONE IN CORSO
+        }
+      </span>
+      <strong>{{ media().title || 'In attesa di musica' }}</strong>
+      <span>
+        @if (media().active) {
+          {{ media().artist || media().app_id || 'Artista sconosciuto' }}
+        } @else if (connected()) {
+          Avvia musica in un’app compatibile
+        } @else {
+          Connessione al servizio locale…
+        }
+      </span>
+      @if (error(); as error) {
+        <span class="media-error" role="status">{{ error }}</span>
+      }
+    </div>
+  </div>
+
+  <div
+    class="media-carousel"
+    [class.media-carousel--dragging]="dragging()"
+    (pointerdown)="onPointerDown($event)"
+    (pointermove)="onPointerMove($event)"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerCancel($event)"
+  >
+    <div
+      class="media-carousel__track"
+      [style.transform]="carouselTransform()"
+      [class.media-carousel__track--dragging]="dragging()"
+    >
+      <div
+        class="media-carousel__slide media-carousel__slide--controls"
+        [attr.aria-hidden]="lyricsPage() === 1"
+        [attr.inert]="lyricsPage() === 1 ? '' : null"
+      >
+        <div class="media-controls">
+          <button
+            class="play-button"
+            type="button"
+            aria-label="Brano precedente"
+            [disabled]="!media().active || !connected()"
+            (click)="command.emit('prev')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="4" y="6" width="2.5" height="12" rx="1.25" fill="currentColor" />
+              <path d="M18.5 6.5v11L9 12l9.5-5.5Z" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            class="play-button play-button--primary"
+            type="button"
+            [attr.aria-label]="media().status === 'playing' ? 'Pausa' : 'Riproduci'"
+            [disabled]="!media().active || !connected()"
+            (click)="command.emit('play_pause')"
+          >
+            @if (media().status === 'playing') {
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="6.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" />
+                <rect x="13.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" />
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M8 5.85c0-.94 1.04-1.52 1.84-1.03l9 5.51a1.94 1.94 0 0 1 0 3.34l-9 5.51A1.22 1.22 0 0 1 8 18.15V5.85Z"
+                  fill="currentColor"
+                />
+              </svg>
+            }
+          </button>
+          <button
+            class="play-button"
+            type="button"
+            aria-label="Brano successivo"
+            [disabled]="!media().active || !connected()"
+            (click)="command.emit('next')"
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5.5 6.5v11L15 12 5.5 6.5Z" fill="currentColor" />
+              <rect x="17.5" y="6" width="2.5" height="12" rx="1.25" fill="currentColor" />
+            </svg>
+          </button>
+          <button
+            class="equalizer-toggle"
+            type="button"
+            aria-label="Apri Equalizer"
+            title="Equalizer"
+            (click)="openEqualizer.emit()"
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M4 13V7m4 10V3m4 11V6m4 8V5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span>EQ</span>
+          </button>
+        </div>
+      </div>
+
+      <div
+        class="media-carousel__slide media-carousel__slide--lyrics"
+        [attr.aria-hidden]="lyricsPage() === 0"
+        [attr.inert]="lyricsPage() === 0 ? '' : null"
+      >
+        <div class="lyrics-view">
+          <span class="lyrics__heading">
+            {{ lyrics().synced ? 'Testo sincronizzato' : 'Testo' }}
+          </span>
+          <div
+            #lyricsViewport
+            class="lyrics__viewport"
+            [class.lyrics__viewport--empty]="!lyrics().lines.length"
+          >
+            @if (lyrics().lines.length) {
+              @for (line of lyrics().lines; track $index; let index = $index) {
+                <p
+                  class="lyrics-line"
+                  [class.lyrics-line--active]="lyrics().synced && activeLineIndex() === index"
+                  [class.lyrics-line--static]="!lyrics().synced"
+                  [attr.aria-current]="
+                    lyrics().synced && activeLineIndex() === index ? 'true' : null
+                  "
+                >
+                  {{ line.text }}
+                </p>
+              }
+            } @else {
+              <span class="lyrics__empty"> Testo non disponibile per questo brano </span>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="media-carousel__pagination" role="group" aria-label="Vista musica">
+      <button
+        class="media-carousel__dot"
+        [class.media-carousel__dot--active]="lyricsPage() === 0"
+        [attr.aria-pressed]="lyricsPage() === 0"
+        aria-label="Mostra controlli"
+        type="button"
+        (click)="selectPage(0)"
+      ></button>
+      <button
+        class="media-carousel__dot"
+        [class.media-carousel__dot--active]="lyricsPage() === 1"
+        [attr.aria-pressed]="lyricsPage() === 1"
+        aria-label="Mostra testo"
+        type="button"
+        (click)="selectPage(1)"
+      ></button>
+    </div>
+  </div>
+</div>

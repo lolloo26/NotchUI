@@ -2,6 +2,7 @@ import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
+import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
 import { IslandSocketService } from './services/island-socket.service';
@@ -10,7 +11,7 @@ import { ThemeSettingsService } from './services/theme-settings.service';
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
 
 @Component({
-  imports: [AppearanceSettings, Equalizer, PcStats],
+  imports: [AppearanceSettings, Equalizer, MediaPlayer, PcStats],
   selector: 'app-root',
   templateUrl: './app.html',
 })

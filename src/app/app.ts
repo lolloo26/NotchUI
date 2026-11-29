@@ -1,12 +1,24 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Component, DestroyRef, NgZone, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  NgZone,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
 import { IslandSocketService } from './services/island-socket.service';
 import { IslandPositionService } from './services/island-position.service';
+import { NativeGlassService } from './services/native-glass.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
 
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
@@ -20,12 +32,21 @@ export class App implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly zone = inject(NgZone);
 
+  private readonly nativeGlass = inject(NativeGlassService);
+  private readonly island = viewChild<ElementRef<HTMLElement>>('island');
+
   protected readonly themeSettings = inject(ThemeSettingsService);
   protected readonly socket = inject(IslandSocketService);
   protected readonly islandPosition = inject(IslandPositionService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
   protected readonly equalizerVisible = signal(false);
+  protected readonly activeTabIndex = computed(() =>
+    Math.max(
+      0,
+      this.tabs.findIndex((tab) => tab.id === this.activeTab()),
+    ),
+  );
   protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
@@ -35,6 +56,13 @@ export class App implements OnInit {
   ];
 
   constructor() {
+    afterNextRender(() => {
+      const island = this.island();
+      if (island) {
+        this.nativeGlass.attach(island.nativeElement);
+      }
+    });
+
     if (!isTauri()) {
       return;
     }

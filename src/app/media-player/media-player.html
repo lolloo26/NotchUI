@@ -1,10 +1,18 @@
 <div class="placeholder">
+  @if (media().thumbnail; as ambient) {
+    <img class="placeholder__ambient" [src]="ambient" alt="" aria-hidden="true" />
+  }
   <div class="placeholder__track">
     <div class="placeholder__art">
       @if (media().thumbnail; as thumbnail) {
         <img [src]="thumbnail" alt="Copertina del brano" />
       } @else {
-        <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span
+          class="equalizer"
+          [class.equalizer--live]="media().active && media().status === 'playing'"
+          aria-hidden="true"
+          ><i></i><i></i><i></i><i></i
+        ></span>
       }
     </div>
     <div class="placeholder__copy">
@@ -37,6 +45,17 @@
       </span>
       @if (error(); as error) {
         <span class="media-error" role="status">{{ error }}</span>
+      }
+      @if (media().active && media().duration_ms > 0) {
+        <div class="track-progress">
+          <div class="track-progress__bar" aria-hidden="true">
+            <span class="track-progress__fill" [style.width.%]="progressPercent()"></span>
+          </div>
+          <div class="track-progress__times" aria-hidden="true">
+            <span>{{ formatTime(elapsedMs()) }}</span>
+            <span>{{ formatTime(media().duration_ms) }}</span>
+          </div>
+        </div>
       }
     </div>
   </div>

@@ -52,7 +52,9 @@
     <div class="equalizer-chart">
       @for (band of bandsInfo; track band.label; let index = $index) {
         <div class="equalizer-band">
-          <span class="equalizer-readout">{{ formatDb(bands()[index]) }}</span>
+          <span class="equalizer-readout" [class.equalizer-readout--active]="isAdjusted(index)">{{
+            formatDb(bands()[index])
+          }}</span>
           <input
             #bandSlider
             class="eq-band__input"
@@ -62,6 +64,8 @@
             step="0.1"
             [value]="bands()[index]"
             [style.--eq-fill]="fillPercent(index)"
+            [style.--eq-from]="fillFrom(index)"
+            [style.--eq-to]="fillTo(index)"
             [attr.aria-label]="band.ariaLabel"
             [attr.aria-valuetext]="formatDb(bands()[index]) + ' dB'"
             (input)="changeBand(index, $event)"

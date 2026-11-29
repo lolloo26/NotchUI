@@ -24,6 +24,10 @@ struct BackendProcess(Mutex<Option<CommandChild>>);
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
     Foundation::POINT,
+    Graphics::{
+        Dwm::{DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND, DwmEnableBlurBehindWindow},
+        Gdi::{CreateRoundRectRgn, DeleteObject},
+    },
     UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
     UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
@@ -102,6 +106,47 @@ fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool)
     state.inner().store(dragging, Ordering::Release);
 }
 
+#[tauri::command]
+fn set_island_shape(
+    window: WebviewWindow,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    radius: i32,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        if width <= 0 || height <= 0 {
+            return Ok(());
+        }
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        let diameter = radius.clamp(0, width.min(height) / 2) * 2;
+        unsafe {
+            let region = CreateRoundRectRgn(x, y, x + width + 1, y + height + 1, diameter, diameter);
+            if region.is_null() {
+                return Err("Unable to create the glass region.".to_string());
+            }
+            let blur = DWM_BLURBEHIND {
+                dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
+                fEnable: 1,
+                hRgnBlur: region,
+                fTransitionOnMaximized: 0,
+            };
+            let result = DwmEnableBlurBehindWindow(hwnd.0, &blur);
+            DeleteObject(region);
+            if result < 0 {
+                return Err(format!("DwmEnableBlurBehindWindow failed: {result:#x}"));
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, x, y, width, height, radius);
+    }
+    Ok(())
+}
+
 fn read_island_position(window: &WebviewWindow) -> Result<IslandPosition, String> {
     let position = window.outer_position().map_err(|error| error.to_string())?;
     Ok(IslandPosition {
@@ -139,7 +184,8 @@ pub fn run() {
             get_island_position,
             set_island_position,
             reset_island_position,
-            set_island_dragging
+            set_island_dragging,
+            set_island_shape
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

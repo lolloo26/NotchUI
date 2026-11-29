@@ -33,6 +33,13 @@ export class MediaPlayer {
     const baseOffset = this.lyricsPage() === 0 ? 0 : -50;
     return `translate3d(calc(${baseOffset}% + ${this.dragOffset()}px), 0, 0)`;
   });
+  readonly progressPercent = computed(() => {
+    const duration = this.media().duration_ms;
+    if (duration <= 0) {
+      return 0;
+    }
+    return Math.min(100, Math.max(0, (this.elapsedMs() / duration) * 100));
+  });
   readonly activeLineIndex = computed(() => {
     const lyrics = this.lyrics();
     if (!lyrics.synced || !lyrics.lines.length) {
@@ -76,6 +83,12 @@ export class MediaPlayer {
         injector: this.injector,
       });
     });
+  }
+
+  formatTime(milliseconds: number): string {
+    const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1_000);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    return `${Math.floor(totalSeconds / 60)}:${seconds}`;
   }
 
   onPointerDown(event: PointerEvent): void {

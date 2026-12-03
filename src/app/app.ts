@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Component, DestroyRef, NgZone, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, OnInit, computed, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
 import { Notes } from './notes/notes';
@@ -45,14 +45,15 @@ export class App implements OnInit {
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>(readStoredTab());
   protected readonly equalizerVisible = signal(false);
-  protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
-    { id: 'music', label: 'Musica', icon: '♫' },
-    { id: 'shelf', label: 'Mensola', icon: '▤' },
-    { id: 'notes', label: 'Appunti', icon: '✎' },
-    { id: 'timer', label: 'Timer', icon: '◷' },
-    { id: 'stats', label: 'PC Stats', icon: '▥' },
-    { id: 'settings', label: 'Impostazioni', icon: '' },
+  protected readonly tabs: ReadonlyArray<{ id: TabId; label: string }> = [
+    { id: 'music', label: 'Musica' },
+    { id: 'shelf', label: 'Mensola' },
+    { id: 'notes', label: 'Appunti' },
+    { id: 'timer', label: 'Timer' },
+    { id: 'stats', label: 'PC Stats' },
+    { id: 'settings', label: 'Impostazioni' },
   ];
+  protected readonly activeTabIndex = computed(() => TAB_IDS.indexOf(this.activeTab()));
 
   constructor() {
     if (!isTauri()) {

@@ -18,11 +18,6 @@
   </div>
 
   <div class="timer__side">
-    <div class="timer__heading">
-      <h2>Timer</h2>
-      <span>Durata: {{ durationMinutes() }} min</span>
-    </div>
-
     <div class="timer__presets" role="group" aria-label="Durate rapide">
       @for (minutes of presets; track minutes) {
         <button

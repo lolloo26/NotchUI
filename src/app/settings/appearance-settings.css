@@ -67,6 +67,21 @@
     border-color 160ms ease;
 }
 
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--island-muted-rgb));
+  font: inherit;
+  font-size: 9px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.text-button:hover {
+  color: rgb(var(--island-accent-rgb));
+}
+
 .reset-button:hover {
   border-color: rgb(var(--island-accent-rgb) / 0.48);
   background: rgb(var(--island-accent-rgb) / 0.12);

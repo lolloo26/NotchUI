@@ -26,6 +26,32 @@ export class MediaPlayer {
   readonly command = output<MediaCommand>();
   readonly openEqualizer = output<void>();
 
+  readonly statusState = computed(() => {
+    if (!this.connected()) {
+      return 'offline';
+    }
+    const media = this.media();
+    return media.active ? media.status : 'idle';
+  });
+  readonly statusLabel = computed(() => {
+    switch (this.statusState()) {
+      case 'playing':
+        return 'In riproduzione';
+      case 'paused':
+        return 'In pausa';
+      case 'stopped':
+        return 'Fermo';
+      case 'offline':
+        return 'Connessione in corso';
+      default:
+        return 'Niente in riproduzione';
+    }
+  });
+  readonly progressPercent = computed(() => {
+    const duration = this.media().duration_ms;
+    return duration > 0 ? Math.min(100, Math.max(0, (this.elapsedMs() / duration) * 100)) : 0;
+  });
+
   readonly lyricsPage = signal<0 | 1>(0);
   readonly dragging = signal(false);
   private readonly dragOffset = signal(0);
@@ -63,6 +89,17 @@ export class MediaPlayer {
   private pointerStartX = 0;
   private pointerStartY = 0;
   private pointerStartPage: 0 | 1 = 0;
+
+  formatTime(milliseconds: number): string {
+    const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1_000);
+    const seconds = String(totalSeconds % 60).padStart(2, '0');
+    const totalMinutes = Math.floor(totalSeconds / 60);
+    if (totalMinutes >= 60) {
+      const minutes = String(totalMinutes % 60).padStart(2, '0');
+      return `${Math.floor(totalMinutes / 60)}:${minutes}:${seconds}`;
+    }
+    return `${totalMinutes}:${seconds}`;
+  }
 
   constructor() {
     effect(() => {

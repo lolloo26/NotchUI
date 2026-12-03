@@ -30,7 +30,7 @@
 .timer__track,
 .timer__progress {
   fill: none;
-  stroke-width: 7;
+  stroke-width: 6;
 }
 
 .timer__track {
@@ -40,6 +40,7 @@
 .timer__progress {
   stroke: rgb(var(--island-accent-rgb));
   stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgb(var(--island-accent-rgb) / 0.45));
   transition: stroke-dashoffset 250ms linear;
 }
 
@@ -58,8 +59,9 @@
 }
 
 .timer__readout strong {
-  font-size: 28px;
-  font-weight: 650;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
 }

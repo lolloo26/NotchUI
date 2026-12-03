@@ -8,33 +8,38 @@
       }
     </div>
     <div class="placeholder__copy">
-      <span class="eyebrow">
-        @if (connected()) {
-          @if (media().active) {
-            @if (media().status === 'playing') {
-              IN RIPRODUZIONE
-            } @else if (media().status === 'paused') {
-              IN PAUSA
-            } @else {
-              NON IN RIPRODUZIONE
-            }
-          } @else {
-            NESSUN CONTENUTO MULTIMEDIALE
-          }
-        } @else {
-          CONNESSIONE IN CORSO
-        }
+      <span class="media-status" [attr.data-state]="statusState()">
+        <span class="media-status__dot" aria-hidden="true"></span>
+        {{ statusLabel() }}
       </span>
-      <strong>{{ media().title || 'In attesa di musica' }}</strong>
-      <span>
+      <strong class="media-title" [title]="media().title">{{
+        media().title || 'Nessun brano'
+      }}</strong>
+      <span class="media-artist">
         @if (media().active) {
           {{ media().artist || media().app_id || 'Artista sconosciuto' }}
         } @else if (connected()) {
-          Avvia musica in un’app compatibile
+          Avvia la musica in Spotify, YouTube o un'altra app
         } @else {
-          Connessione al servizio locale…
+          Avvio del servizio locale…
         }
       </span>
+      @if (media().active && media().duration_ms > 0) {
+        <div class="media-progress">
+          <span class="media-progress__time">{{ formatTime(elapsedMs()) }}</span>
+          <span
+            class="media-progress__track"
+            role="progressbar"
+            aria-label="Avanzamento del brano"
+            aria-valuemin="0"
+            [attr.aria-valuemax]="media().duration_ms"
+            [attr.aria-valuenow]="elapsedMs()"
+          >
+            <span class="media-progress__fill" [style.width.%]="progressPercent()"></span>
+          </span>
+          <span class="media-progress__time">{{ formatTime(media().duration_ms) }}</span>
+        </div>
+      }
       @if (error(); as error) {
         <span class="media-error" role="status">{{ error }}</span>
       }

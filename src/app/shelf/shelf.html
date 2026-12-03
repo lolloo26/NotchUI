@@ -1,21 +1,26 @@
 <section class="shelf" [class.shelf--hovering]="shelf.hovering()" aria-labelledby="shelf-title">
   @if (shelf.count() === 0) {
     <div class="empty-state shelf__empty">
-      <span class="empty-state__icon" aria-hidden="true">▤</span>
-      <strong id="shelf-title">La tua mensola</strong>
+      <svg class="empty-state__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d="M10 3.5v8m0 0-3-3m3 3 3-3M3 11.5v3.25c0 .83.67 1.5 1.5 1.5h11c.83 0 1.5-.67 1.5-1.5V11.5"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <strong id="shelf-title">Trascina qui i file</strong>
       @if (shelf.supported) {
-        <span>Trascina qui i file o le cartelle che vuoi tenere a portata di mano.</span>
+        <span>File e cartelle restano dove sono: qui tieni solo una scorciatoia.</span>
       } @else {
         <span>Il trascinamento dei file funziona nell'app desktop NotchUI.</span>
       }
     </div>
   } @else {
     <header class="shelf__header">
-      <div>
-        <h2 id="shelf-title">Mensola</h2>
-        <span>{{ shelf.count() }} / {{ limit }} · clic per aprire</span>
-      </div>
-      <button class="shelf__clear" type="button" (click)="shelf.clear()">Svuota</button>
+      <span id="shelf-title">{{ shelf.count() }} di {{ limit }} elementi. Clic per aprire.</span>
+      <button class="shelf__clear" type="button" (click)="shelf.clear()">Svuota mensola</button>
     </header>
 
     <ul class="shelf__grid" role="list">

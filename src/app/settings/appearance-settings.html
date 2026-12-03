@@ -1,16 +1,11 @@
-<section class="appearance-panel" aria-labelledby="appearance-title">
-  <header class="appearance-heading">
-    <div>
-      <h2 id="appearance-title">Impostazioni</h2>
-      <span>Modifica il vetro in tempo reale</span>
-    </div>
-    <button class="reset-button" type="button" (click)="theme.reset()">Ripristina default</button>
-  </header>
-
+<section class="appearance-panel" aria-label="Impostazioni">
   <div class="appearance-layout">
     <div class="appearance-column">
       <fieldset class="appearance-group">
-        <legend>Preset rapidi</legend>
+        <legend>
+          <span>Tema</span>
+          <button class="text-button" type="button" (click)="theme.reset()">Ripristina</button>
+        </legend>
         <div class="preset-grid">
           @for (preset of presets; track preset.id) {
             <button

@@ -1,104 +1,48 @@
 <section class="stats-panel" aria-label="Statistiche del PC">
-  <header class="stats-panel__heading">
-    <h2>PC Stats</h2>
-    @if (connected()) {
-      <span class="stats-live"><span></span> LIVE</span>
-    } @else {
-      <span class="stats-offline">OFFLINE</span>
-    }
-  </header>
-
-  @if (stats(); as currentStats) {
-    <div class="stats-list">
-      <div class="stats-item">
-        <div class="stats-item__heading">
-          <span>CPU</span>
-          <strong>{{ currentStats.cpu_percent | number: '1.0-0' }}%</strong>
-        </div>
-        <div
-          class="stats-track"
-          role="progressbar"
-          aria-label="Utilizzo CPU"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [attr.aria-valuenow]="currentStats.cpu_percent"
-        >
-          <span
-            class="stats-fill stats-fill--cpu"
-            [style.width.%]="currentStats.cpu_percent"
-          ></span>
-        </div>
-      </div>
-
-      <div class="stats-item">
-        <div class="stats-item__heading">
-          <span>RAM</span>
-          <strong>{{ currentStats.ram_percent | number: '1.0-0' }}%</strong>
-        </div>
-        <div
-          class="stats-track"
-          role="progressbar"
-          aria-label="Utilizzo memoria RAM"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          [attr.aria-valuenow]="currentStats.ram_percent"
-        >
-          <span
-            class="stats-fill stats-fill--ram"
-            [style.width.%]="currentStats.ram_percent"
-          ></span>
-        </div>
-        <div class="stats-item__detail">
-          {{ currentStats.ram_used_gb | number: '1.1-1' }} /
-          {{ currentStats.ram_total_gb | number: '1.1-1' }} GB
-        </div>
-      </div>
-
-      <div class="stats-item stats-item--gpu">
-        <div class="stats-item__heading">
-          <span>GPU</span>
-          @if (currentStats.gpu_util !== null) {
-            <strong>{{ currentStats.gpu_util | number: '1.0-0' }}%</strong>
-          } @else if (currentStats.gpu_name !== null) {
-            <span class="stats-muted">Utilizzo n/d</span>
-          } @else {
-            <span class="stats-muted">NVIDIA non rilevata</span>
-          }
-        </div>
-        @if (currentStats.gpu_name !== null) {
-          <div class="stats-item__detail stats-item__detail--gpu">
-            <span>{{ currentStats.gpu_name }}</span>
-            @if (currentStats.gpu_temp !== null) {
-              <span>{{ currentStats.gpu_temp }}°C</span>
-            }
-          </div>
-          @if (currentStats.gpu_util !== null) {
+  @if (gauges().length) {
+    <div class="gauges">
+      @for (gauge of gauges(); track gauge.id) {
+        <div class="gauge" [attr.data-metric]="gauge.id" [class.gauge--high]="gauge.high">
+          <div class="gauge__dial">
+            <svg viewBox="0 0 120 66" aria-hidden="true">
+              <path class="gauge__track" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" />
+              @if (gauge.value !== null) {
+                <path
+                  class="gauge__fill"
+                  d="M10 60 A50 50 0 0 1 110 60"
+                  pathLength="100"
+                  stroke-dasharray="100"
+                  [attr.stroke-dashoffset]="dashOffset(gauge.value)"
+                />
+              }
+            </svg>
             <div
-              class="stats-track"
-              role="progressbar"
-              aria-label="Utilizzo GPU"
+              class="gauge__value"
+              role="meter"
+              [attr.aria-label]="'Utilizzo ' + gauge.label"
               aria-valuemin="0"
               aria-valuemax="100"
-              [attr.aria-valuenow]="currentStats.gpu_util"
+              [attr.aria-valuenow]="gauge.value"
             >
-              <span
-                class="stats-fill stats-fill--gpu"
-                [style.width.%]="currentStats.gpu_util"
-              ></span>
+              @if (gauge.value !== null) {
+                <strong>{{ gauge.value.toFixed(0) }}</strong><span>%</span>
+              } @else {
+                <strong class="gauge__na">–</strong>
+              }
             </div>
+          </div>
+          <span class="gauge__label">{{ gauge.label }}</span>
+          <span class="gauge__detail" [title]="gauge.primary">{{ gauge.primary }}</span>
+          @if (gauge.secondary) {
+            <span class="gauge__detail gauge__detail--muted">{{ gauge.secondary }}</span>
           }
-          @if (currentStats.gpu_vram_used_gb !== null && currentStats.gpu_vram_total_gb !== null) {
-            <div class="stats-item__detail">
-              VRAM {{ currentStats.gpu_vram_used_gb | number: '1.1-1' }} /
-              {{ currentStats.gpu_vram_total_gb | number: '1.1-1' }} GB
-            </div>
-          }
-        } @else {
-          <div class="stats-item__detail">Metriche NVIDIA non disponibili</div>
-        }
-      </div>
+        </div>
+      }
     </div>
-    <span class="stats-refresh">Aggiornamento ogni 1,75 s</span>
+    <span class="stats-status" [class.stats-status--offline]="!connected()">
+      <span aria-hidden="true"></span>
+      {{ connected() ? 'Aggiornato in tempo reale' : 'Servizio locale non raggiungibile' }}
+    </span>
   } @else if (connected()) {
     <div class="stats-loading" aria-label="Caricamento statistiche">
       <span></span>
@@ -106,6 +50,6 @@
       <span></span>
     </div>
   } @else {
-    <div class="stats-unavailable">In attesa del servizio locale…</div>
+    <div class="stats-unavailable">Avvio del servizio locale…</div>
   }
 </section>

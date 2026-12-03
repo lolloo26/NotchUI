@@ -367,7 +367,7 @@ export class ThemeSettingsService {
       '--island-border-opacity': String(settings.borderOpacity),
       '--island-reflection-opacity': String(settings.reflectionOpacity),
       '--island-text-rgb': lightSurface ? '24 31 42' : '248 248 252',
-      '--island-muted-rgb': lightSurface ? '66 77 91' : '181 184 197',
+      '--island-muted-rgb': lightSurface ? '66 77 91' : '152 152 158',
       '--island-edge-rgb': lightSurface ? '38 49 62' : '255 255 255',
       '--island-highlight-rgb': '255 255 255',
       '--island-accent-rgb': accent,

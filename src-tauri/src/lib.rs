@@ -462,7 +462,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         left: position.x + (window_width - pill_width) / 2,
                         top: position.y + (8.0 * scale_factor).round() as i32,
                         right: position.x + (window_width + pill_width) / 2,
-                        bottom: position.y + (42.0 * scale_factor).round() as i32,
+                        bottom: position.y + (44.0 * scale_factor).round() as i32,
                     };
                     let expanded_hitbox = Hitbox {
                         left: position.x,

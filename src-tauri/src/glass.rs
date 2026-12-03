@@ -107,7 +107,7 @@ impl Shape {
                 y: 8.0 * scale,
                 width: window_width - 32.0 * scale,
                 height: window_height - 16.0 * scale,
-                radius: 27.0 * scale,
+                radius: 38.0 * scale,
             }
         } else {
             let width = 200.0 * scale;
@@ -115,8 +115,8 @@ impl Shape {
                 x: (window_width - width) / 2.0,
                 y: 8.0 * scale,
                 width,
-                height: 34.0 * scale,
-                radius: 17.0 * scale,
+                height: 36.0 * scale,
+                radius: 18.0 * scale,
             }
         }
     }
@@ -132,11 +132,12 @@ impl Shape {
     }
 }
 
-/// Stessa curva del CSS: cubic-bezier(0.32, 0.72, 0, 1).
+/// Stessa molla del CSS (`--spring`): cubic-bezier(0.3, 1.08, 0.4, 1),
+/// con un piccolo rimbalzo oltre la forma finale.
 fn ease(progress: f64) -> f64 {
-    const X1: f64 = 0.32;
-    const Y1: f64 = 0.72;
-    const X2: f64 = 0.0;
+    const X1: f64 = 0.3;
+    const Y1: f64 = 1.08;
+    const X2: f64 = 0.4;
     const Y2: f64 = 1.0;
     let progress = progress.clamp(0.0, 1.0);
     let bezier = |t: f64, p1: f64, p2: f64| {
@@ -159,8 +160,8 @@ fn lerp(from: f64, to: f64, amount: f64) -> f64 {
     from + (to - from) * amount
 }
 
-const WIDTH_DURATION: Duration = Duration::from_millis(420);
-const HEIGHT_DURATION: Duration = Duration::from_millis(460);
+const WIDTH_DURATION: Duration = Duration::from_millis(480);
+const HEIGHT_DURATION: Duration = Duration::from_millis(520);
 
 /// Anima la regione della finestra tra isola chiusa e aperta.
 pub struct IslandRegion {
@@ -247,13 +248,15 @@ mod tests {
         assert!(ease(0.0).abs() < 1e-6);
         assert!((ease(1.0) - 1.0).abs() < 1e-6);
         assert!(ease(0.5) > 0.5, "la curva rallenta verso la fine");
+        let peak = (1..100).map(|step| ease(f64::from(step) / 100.0)).fold(0.0, f64::max);
+        assert!(peak > 1.0 && peak < 1.05, "rimbalzo leggero: {peak}");
     }
 
     #[test]
     fn shapes_match_the_css_layout() {
         let closed = Shape::for_state(false, 600.0, 320.0, 1.0);
-        assert_eq!(closed.rounded(), [200, 8, 200, 34, 17]);
+        assert_eq!(closed.rounded(), [200, 8, 200, 36, 18]);
         let open = Shape::for_state(true, 900.0, 480.0, 1.5);
-        assert_eq!(open.rounded(), [24, 12, 852, 456, 41]);
+        assert_eq!(open.rounded(), [24, 12, 852, 456, 57]);
     }
 }

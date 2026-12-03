@@ -6,6 +6,7 @@
   <section
     class="island"
     [class.island--expanded]="expanded()"
+    [class.island--idle]="compactMode() === 'idle'"
     [attr.aria-expanded]="expanded()"
     aria-label="NotchUI"
   >

@@ -27,14 +27,16 @@ app-root {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  --spring: cubic-bezier(0.3, 1.08, 0.4, 1);
+
   width: 200px;
-  height: 34px;
+  height: 36px;
   flex-shrink: 0;
   box-sizing: border-box;
-  padding: 0 10px;
+  padding: 0 7px;
   overflow: hidden;
-  border: 1px solid rgb(var(--island-edge-rgb) / var(--island-border-opacity));
-  border-radius: 999px;
+  border: 0.5px solid rgb(var(--island-edge-rgb) / var(--island-border-opacity));
+  border-radius: 18px;
   background:
     linear-gradient(
       165deg,
@@ -43,17 +45,23 @@ app-root {
     ),
     rgb(var(--island-bg-rgb) / var(--island-opacity));
   box-shadow:
-    0 18px 48px rgb(0 0 0 / 28%),
-    inset 0 1px 0 rgb(var(--island-highlight-rgb) / var(--island-reflection-opacity));
+    0 10px 30px rgb(0 0 0 / 30%),
+    inset 0 0.5px 0 rgb(var(--island-highlight-rgb) / calc(var(--island-reflection-opacity) + 0.06));
   -webkit-backdrop-filter: blur(var(--island-blur)) saturate(180%);
   backdrop-filter: blur(var(--island-blur)) saturate(180%);
+  /* Molla leggera come la Dynamic Island: stessa curva e tempi del ritaglio in Rust. */
   transition:
-    width 420ms cubic-bezier(0.32, 0.72, 0, 1),
-    height 460ms cubic-bezier(0.32, 0.72, 0, 1),
-    border-radius 420ms cubic-bezier(0.32, 0.72, 0, 1),
-    box-shadow 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    width 480ms var(--spring),
+    height 520ms var(--spring),
+    border-radius 480ms var(--spring),
+    box-shadow 480ms ease,
     backdrop-filter 240ms ease,
     -webkit-backdrop-filter 240ms ease;
+}
+
+/* A riposo l'isola è più stretta; si allarga quando c'è un'attività dal vivo. */
+.island--idle:not(.island--expanded) {
+  width: 150px;
 }
 
 .island::before {
@@ -83,8 +91,12 @@ app-root {
   justify-content: space-between;
   min-width: 0;
   opacity: 1;
+  filter: blur(0);
+  transform: scale(1);
   transition:
-    opacity 160ms ease,
+    opacity 260ms ease 160ms,
+    filter 300ms ease 160ms,
+    transform 420ms var(--spring) 120ms,
     visibility 0s linear;
 }
 
@@ -99,9 +111,14 @@ app-root {
   left: 50%;
   display: grid;
   width: 28px;
-  height: 34px;
+  height: 36px;
   place-items: center;
   transform: translateX(-50%);
+}
+
+/* Come sull'iPhone, l'isola chiusa non mostra la maniglia. */
+.island:not(.island--expanded) .island__drag-handle {
+  opacity: 0;
 }
 
 .island__drag-handle {
@@ -233,10 +250,10 @@ app-root {
   width: 100%;
   height: 100%;
   padding: 0;
-  border-radius: 27px;
+  border-radius: 38px;
   box-shadow:
-    0 22px 58px rgb(0 0 0 / 32%),
-    inset 0 1px 0 rgb(var(--island-highlight-rgb) / var(--island-reflection-opacity));
+    0 18px 50px rgb(0 0 0 / 38%),
+    inset 0 0.5px 0 rgb(var(--island-highlight-rgb) / calc(var(--island-reflection-opacity) + 0.06));
 }
 
 .island--expanded .island__drag-header {
@@ -263,20 +280,30 @@ app-root {
 .island--expanded .island__compact {
   visibility: hidden;
   opacity: 0;
+  filter: blur(6px);
+  transform: scale(1.12);
   transition:
-    opacity 130ms ease,
-    visibility 0s linear 130ms;
+    opacity 120ms ease,
+    filter 120ms ease,
+    transform 160ms ease,
+    visibility 0s linear 160ms;
 }
 
+/* I contenuti "mettono a fuoco" mentre l'isola si allarga, e viceversa. */
 .tabs,
 .panel {
   flex-shrink: 0;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  filter: blur(10px);
+  transform: scale(0.94);
+  transform-origin: 50% 0;
   transition:
-    opacity 180ms ease,
-    visibility 0s linear 180ms;
+    opacity 140ms ease,
+    filter 140ms ease,
+    transform 200ms ease,
+    visibility 0s linear 200ms;
 }
 
 .island--expanded .tabs,
@@ -284,8 +311,12 @@ app-root {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;
+  filter: blur(0);
+  transform: scale(1);
   transition:
-    opacity 180ms ease 90ms,
+    opacity 260ms ease 110ms,
+    filter 320ms ease 110ms,
+    transform 520ms var(--spring) 60ms,
     visibility 0s linear;
 }
 
@@ -1093,5 +1124,38 @@ app-equalizer {
 
   .equalizer-preset {
     min-height: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .island,
+  .island__compact,
+  .tabs,
+  .panel {
+    filter: none !important;
+    transform: none !important;
+    transition-duration: 1ms !important;
+  }
+
+  .tabs__indicator,
+  .play-button,
+  .media-carousel__track,
+  .lyrics-line,
+  .media-progress__fill {
+    transition: none;
+  }
+
+  .lyrics__viewport {
+    scroll-behavior: auto;
+  }
+
+  .waveform--playing i {
+    height: 9px;
+    animation: none;
+  }
+
+  .island__compact--timer-done .compact__icon,
+  .island__compact--timer-done .compact__time {
+    animation: none;
   }
 }

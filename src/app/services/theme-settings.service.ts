@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { effect, Injectable, inject, signal } from '@angular/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export type AppearancePresetId =
   'liquid' | 'dark' | 'opaque' | 'ice' | 'aurora' | 'sunset' | 'neon' | 'sakura' | 'custom';
@@ -247,8 +248,14 @@ export class ThemeSettingsService {
 
   readonly settings = this.appearance.asReadonly();
 
+  private nativeBlurEnabled: boolean | null = null;
+
   constructor() {
-    effect(() => this.applyCssVariables(this.appearance()));
+    effect(() => {
+      const settings = this.appearance();
+      this.applyCssVariables(settings);
+      this.applyNativeBlur(settings.blur > 0);
+    });
   }
 
   setPreset(preset: BuiltInPreset): void {
@@ -301,6 +308,21 @@ export class ThemeSettingsService {
     } catch (error) {
       console.error('Unable to save appearance settings to local storage.', error);
     }
+  }
+
+  /**
+   * Il blur CSS sfoca solo il contenuto della pagina: per sfocare le app che
+   * stanno dietro l'isola serve la sfocatura nativa di Windows.
+   */
+  private applyNativeBlur(enabled: boolean): void {
+    if (!isTauri() || this.nativeBlurEnabled === enabled) {
+      return;
+    }
+    this.nativeBlurEnabled = enabled;
+    invoke('set_native_blur', { enabled }).catch((error: unknown) => {
+      this.nativeBlurEnabled = null;
+      console.warn('Native blur is not available on this system.', error);
+    });
   }
 
   private applyCssVariables(settings: AppearanceSettings): void {

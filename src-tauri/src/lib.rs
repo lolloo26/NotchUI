@@ -7,6 +7,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(target_os = "windows")]
+mod glass;
+
 use serde::Serialize;
 use tauri::{
     Emitter, Manager, WebviewWindow,
@@ -102,6 +105,21 @@ fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool)
     state.inner().store(dragging, Ordering::Release);
 }
 
+/// Attiva o disattiva la sfocatura nativa sotto l'isola (vetro vero).
+#[tauri::command]
+fn set_native_blur(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+        glass::set_blur(hwnd.0, enabled)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, enabled);
+        Ok(())
+    }
+}
+
 /// Apre un elemento della Mensola con l'applicazione predefinita di Windows,
 /// oppure lo mostra selezionato in Esplora file quando `reveal` è vero.
 #[tauri::command]
@@ -182,7 +200,8 @@ pub fn run() {
             set_island_position,
             reset_island_position,
             set_island_dragging,
-            open_shelf_item
+            open_shelf_item,
+            set_native_blur
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -368,6 +387,29 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         );
     }
 
+    if let Err(error) = glass::set_blur(hwnd.0, true) {
+        log::warn!("Native blur unavailable: {error}");
+    }
+    let initial_size = window.outer_size()?;
+    let initial_scale = window.scale_factor()?;
+    let mut region = glass::IslandRegion::new(glass::Shape::for_state(
+        false,
+        f64::from(initial_size.width),
+        f64::from(initial_size.height),
+        initial_scale,
+    ));
+    if let Err(error) = region.update(
+        hwnd.0,
+        glass::Shape::for_state(
+            false,
+            f64::from(initial_size.width),
+            f64::from(initial_size.height),
+            initial_scale,
+        ),
+    ) {
+        log::warn!("Unable to shape the island window: {error}");
+    }
+
     let dragging = app.state::<Arc<AtomicBool>>().inner().clone();
     let window_for_thread = window.clone();
     let app_handle = app.handle().clone();
@@ -403,6 +445,14 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                 Ok((position, size, scale_factor)) => {
                     let window_width = size.width as i32;
                     let window_height = size.height as i32;
+                    let shape_for = |state: bool| {
+                        glass::Shape::for_state(
+                            state,
+                            f64::from(size.width),
+                            f64::from(size.height),
+                            scale_factor,
+                        )
+                    };
                     let pill_width = (200.0 * scale_factor).round() as i32;
                     let closed_hitbox = Hitbox {
                         left: position.x + (window_width - pill_width) / 2,
@@ -427,6 +477,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         if inside != expanded {
                             match window_for_thread.set_ignore_cursor_events(!inside) {
                                 Ok(()) => {
+                                    region.set_expanded(inside, shape_for(expanded));
                                     expanded = inside;
                                     if let Err(error) = app_handle.emit("island-state", expanded) {
                                         log::error!("Unable to emit island-state event: {error}");
@@ -438,13 +489,26 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                             }
                         }
                     }
+
+                    match window_for_thread.hwnd() {
+                        Ok(hwnd) => {
+                            if let Err(error) = region.update(hwnd.0, shape_for(expanded)) {
+                                log::warn!("Unable to shape the island window: {error}");
+                            }
+                        }
+                        Err(error) => {
+                            log::warn!("Unable to read the island window handle: {error}")
+                        }
+                    }
                 }
                 Err(error) => {
                     log::warn!("Unable to read island bounds for hover detection: {error}");
                 }
             }
 
-            thread::sleep(Duration::from_millis(30));
+            // Durante l'animazione aggiorniamo la forma più spesso, per seguire il CSS.
+            let pause = if region.is_animating() { 12 } else { 30 };
+            thread::sleep(Duration::from_millis(pause));
         }
     });
 

@@ -1,4 +1,6 @@
 :host {
+  --timer-rgb: var(--island-warning-rgb);
+
   display: flex;
   flex: 1;
   min-width: 0;
@@ -6,173 +8,138 @@
 }
 
 .timer {
-  display: grid;
+  display: flex;
   flex: 1;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 26px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
   min-width: 0;
-  padding: 0 10px;
+  padding: 0 6px;
 }
 
-.timer__dial {
-  position: relative;
-  width: 150px;
-  height: 150px;
+.timer[data-status='done'] {
+  --timer-rgb: var(--island-positive-rgb);
 }
 
-.timer__dial svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
+.timer__live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
 }
 
-.timer__track,
-.timer__progress {
-  fill: none;
-  stroke-width: 6;
+.timer__buttons {
+  display: flex;
+  gap: 12px;
 }
 
-.timer__track {
-  stroke: rgb(var(--island-text-rgb) / 0.1);
+.timer__round {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition:
+    transform 160ms cubic-bezier(0.32, 0.72, 0, 1),
+    filter 160ms ease;
 }
 
-.timer__progress {
-  stroke: rgb(var(--island-accent-rgb));
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 4px rgb(var(--island-accent-rgb) / 0.45));
-  transition: stroke-dashoffset 250ms linear;
+.timer__round svg {
+  width: 24px;
+  height: 24px;
 }
 
-.timer[data-status='done'] .timer__progress {
-  stroke: rgb(var(--island-positive-rgb));
+.timer__round:hover:not(:disabled) {
+  filter: brightness(1.15);
+}
+
+.timer__round:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.timer__round--main {
+  background: rgb(var(--timer-rgb) / 0.3);
+  color: rgb(var(--timer-rgb));
+}
+
+.timer__round--close {
+  background: rgb(var(--island-text-rgb) / 0.16);
+  color: rgb(var(--island-text-rgb));
+}
+
+.timer__round:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 
 .timer__readout {
-  position: absolute;
-  inset: 0;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
+  align-items: baseline;
+  gap: 10px;
+  color: rgb(var(--timer-rgb));
+}
+
+.timer__readout span {
+  font-size: 15px;
+  font-weight: 500;
 }
 
 .timer__readout strong {
   font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 600;
+  font-size: 52px;
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.03em;
-}
-
-.timer__readout span {
-  color: rgb(var(--island-muted-rgb));
-  font-size: 9px;
-}
-
-.timer[data-status='done'] .timer__readout span {
-  color: rgb(var(--island-positive-rgb));
-  font-weight: 600;
-}
-
-.timer__side {
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-  min-width: 0;
-}
-
-.timer__heading h2 {
-  margin: 0;
-  font-size: 12px;
-  font-weight: 650;
   letter-spacing: -0.02em;
+  line-height: 1;
 }
 
-.timer__heading span {
-  color: rgb(var(--island-muted-rgb));
-  font-size: 9px;
+.timer__bar {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(var(--island-text-rgb) / 0.12);
+}
+
+.timer__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--timer-rgb));
+  transition: width 250ms linear;
 }
 
 .timer__presets {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.timer__presets button,
-.timer__adjust button,
-.timer__secondary {
-  min-height: 26px;
-  padding: 0 6px;
-  border: 1px solid rgb(var(--island-text-rgb) / 0.12);
-  border-radius: 9px;
-  background: rgb(var(--island-text-rgb) / 0.04);
-  color: rgb(var(--island-text-rgb));
+.timer__presets button {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(var(--island-text-rgb) / 0.08);
+  color: rgb(var(--island-text-rgb) / 0.85);
   font: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     background-color 150ms ease,
-    border-color 150ms ease;
+    color 150ms ease;
 }
 
-.timer__presets button:hover:not(:disabled),
-.timer__adjust button:hover:not(:disabled),
-.timer__secondary:hover:not(:disabled) {
-  border-color: rgb(var(--island-accent-rgb) / 0.45);
-  background: rgb(var(--island-accent-rgb) / 0.1);
+.timer__presets button:hover:not(:disabled) {
+  background: rgb(var(--island-text-rgb) / 0.14);
 }
 
 .timer__presets .timer__preset--active {
-  border-color: rgb(var(--island-accent-rgb) / 0.6);
-  background: rgb(var(--island-accent-rgb) / 0.16);
-  color: rgb(var(--island-accent-rgb));
-}
-
-.timer__adjust {
-  display: flex;
-  gap: 5px;
-}
-
-.timer__adjust button {
-  flex: 1;
-}
-
-.timer__controls {
-  display: flex;
-  gap: 6px;
-}
-
-.timer__primary {
-  flex: 2;
-  min-height: 32px;
-  border: 0;
-  border-radius: 11px;
-  background: rgb(var(--island-accent-rgb));
-  color: rgb(var(--island-bg-rgb));
-  font: inherit;
-  font-size: 11px;
-  font-weight: 650;
-  cursor: pointer;
-  transition:
-    filter 150ms ease,
-    transform 150ms ease;
-}
-
-.timer__primary:hover {
-  filter: brightness(1.08);
-}
-
-.timer__primary:active {
-  transform: scale(0.98);
-}
-
-.timer__secondary {
-  flex: 1;
-  min-height: 32px;
+  background: rgb(var(--timer-rgb) / 0.25);
+  color: rgb(var(--timer-rgb));
 }
 
 .timer button:disabled {
@@ -181,12 +148,13 @@
 }
 
 .timer button:focus-visible {
-  outline: 2px solid rgb(var(--island-accent-rgb));
+  outline: 2px solid rgb(var(--timer-rgb));
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .timer__progress {
+  .timer__bar span,
+  .timer__round {
     transition: none;
   }
 }

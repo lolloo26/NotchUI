@@ -1,19 +1,21 @@
 @import './app/app.css';
 
 :root {
-  --island-bg-rgb: 20 26 38;
-  --island-opacity: 0.46;
-  --island-blur: 28px;
-  --island-border-opacity: 0.36;
-  --island-reflection-opacity: 0.3;
+  --island-bg-rgb: 0 0 0;
+  --island-opacity: 1;
+  --island-blur: 0px;
+  --island-border-opacity: 0.08;
+  --island-reflection-opacity: 0.04;
   --island-text-rgb: 248 248 252;
   --island-muted-rgb: 181 184 197;
   --island-edge-rgb: 255 255 255;
   --island-highlight-rgb: 255 255 255;
-  --island-accent-rgb: 176 164 255;
-  --island-positive-rgb: 104 214 161;
-  --island-info-rgb: 80 171 182;
-  --island-danger-rgb: 255 154 154;
+  --island-accent-rgb: 245 245 247;
+  --island-positive-rgb: 48 209 88;
+  --island-info-rgb: 100 210 255;
+  --island-danger-rgb: 255 69 58;
+  --island-warning-rgb: 255 159 10;
+  --media-rgb: 255 255 255;
 }
 
 html,

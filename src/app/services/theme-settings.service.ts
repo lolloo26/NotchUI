@@ -3,7 +3,16 @@ import { effect, Injectable, inject, signal } from '@angular/core';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
 export type AppearancePresetId =
-  'liquid' | 'dark' | 'opaque' | 'ice' | 'aurora' | 'sunset' | 'neon' | 'sakura' | 'custom';
+  | 'island'
+  | 'liquid'
+  | 'dark'
+  | 'opaque'
+  | 'ice'
+  | 'aurora'
+  | 'sunset'
+  | 'neon'
+  | 'sakura'
+  | 'custom';
 
 export interface AppearanceSettings {
   preset: AppearancePresetId;
@@ -22,16 +31,24 @@ type BuiltInPreset = Exclude<AppearancePresetId, 'custom'>;
 const STORAGE_KEY = 'notchui.appearance';
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
-  preset: 'liquid',
-  color: '#141a26',
-  accent: null,
-  opacity: 0.46,
-  blur: 28,
-  borderOpacity: 0.36,
-  reflectionOpacity: 0.3,
+  preset: 'island',
+  color: '#000000',
+  accent: '#f5f5f7',
+  opacity: 1,
+  blur: 0,
+  borderOpacity: 0.08,
+  reflectionOpacity: 0.04,
 };
 
 const PRESET_VALUES: Record<BuiltInPreset, PresetAppearance> = {
+  island: {
+    color: '#000000',
+    accent: '#f5f5f7',
+    opacity: 1,
+    blur: 0,
+    borderOpacity: 0.08,
+    reflectionOpacity: 0.04,
+  },
   liquid: {
     color: '#141a26',
     accent: null,
@@ -108,6 +125,12 @@ export const APPEARANCE_PRESETS: ReadonlyArray<{
   description: string;
   color: string;
 }> = [
+  {
+    id: 'island',
+    label: 'Dynamic Island',
+    description: 'Nero pieno, come su iPhone',
+    color: '#000000',
+  },
   { id: 'liquid', label: 'Liquid Glass', description: 'Chiaro e riflettente', color: '#141a26' },
   { id: 'dark', label: 'Vetro Scuro', description: 'Equilibrato', color: '#171920' },
   { id: 'opaque', label: 'Opaco', description: 'Compatto e discreto', color: '#101217' },
@@ -173,7 +196,7 @@ function readStoredSettings(document: Document): AppearanceSettings {
       preset: isBuiltInPreset(preset) ? preset : 'custom',
       color: isColor(parsed['color']) ? parsed['color'] : DEFAULT_APPEARANCE_SETTINGS.color,
       accent: isColor(parsed['accent']) ? parsed['accent'] : null,
-      opacity: clampNumber(parsed['opacity'], 0.15, 0.95, DEFAULT_APPEARANCE_SETTINGS.opacity),
+      opacity: clampNumber(parsed['opacity'], 0.15, 1, DEFAULT_APPEARANCE_SETTINGS.opacity),
       blur: clampNumber(parsed['blur'], 0, 32, DEFAULT_APPEARANCE_SETTINGS.blur),
       borderOpacity: clampNumber(
         parsed['borderOpacity'],
@@ -266,7 +289,7 @@ export class ThemeSettingsService {
     this.save({
       ...this.appearance(),
       preset: 'custom',
-      opacity: clampNumber(opacity, 0.15, 0.95, this.appearance().opacity),
+      opacity: clampNumber(opacity, 0.15, 1, this.appearance().opacity),
     });
   }
 
@@ -348,9 +371,11 @@ export class ThemeSettingsService {
       '--island-edge-rgb': lightSurface ? '38 49 62' : '255 255 255',
       '--island-highlight-rgb': '255 255 255',
       '--island-accent-rgb': accent,
-      '--island-positive-rgb': lightSurface ? '30 123 88' : '104 214 161',
-      '--island-info-rgb': lightSurface ? '42 118 140' : '80 171 182',
-      '--island-danger-rgb': lightSurface ? '163 48 59' : '255 154 154',
+      // Colori di sistema in stile iOS (versioni scure su sfondi chiari).
+      '--island-positive-rgb': lightSurface ? '36 138 61' : '48 209 88',
+      '--island-info-rgb': lightSurface ? '0 113 164' : '100 210 255',
+      '--island-danger-rgb': lightSurface ? '215 0 21' : '255 69 58',
+      '--island-warning-rgb': lightSurface ? '201 52 0' : '255 159 10',
     };
 
     for (const [name, value] of Object.entries(variables)) {

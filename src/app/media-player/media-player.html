@@ -1,51 +1,4 @@
-<div class="placeholder">
-  <div class="placeholder__track">
-    <div class="placeholder__art">
-      @if (media().thumbnail; as thumbnail) {
-        <img [src]="thumbnail" alt="Copertina del brano" />
-      } @else {
-        <span class="equalizer" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      }
-    </div>
-    <div class="placeholder__copy">
-      <span class="media-status" [attr.data-state]="statusState()">
-        <span class="media-status__dot" aria-hidden="true"></span>
-        {{ statusLabel() }}
-      </span>
-      <strong class="media-title" [title]="media().title">{{
-        media().title || 'Nessun brano'
-      }}</strong>
-      <span class="media-artist">
-        @if (media().active) {
-          {{ media().artist || media().app_id || 'Artista sconosciuto' }}
-        } @else if (connected()) {
-          Avvia la musica in Spotify, YouTube o un'altra app
-        } @else {
-          Avvio del servizio locale…
-        }
-      </span>
-      @if (media().active && media().duration_ms > 0) {
-        <div class="media-progress">
-          <span class="media-progress__time">{{ formatTime(elapsedMs()) }}</span>
-          <span
-            class="media-progress__track"
-            role="progressbar"
-            aria-label="Avanzamento del brano"
-            aria-valuemin="0"
-            [attr.aria-valuemax]="media().duration_ms"
-            [attr.aria-valuenow]="elapsedMs()"
-          >
-            <span class="media-progress__fill" [style.width.%]="progressPercent()"></span>
-          </span>
-          <span class="media-progress__time">{{ formatTime(media().duration_ms) }}</span>
-        </div>
-      }
-      @if (error(); as error) {
-        <span class="media-error" role="status">{{ error }}</span>
-      }
-    </div>
-  </div>
-
+<div class="player">
   <div
     class="media-carousel"
     [class.media-carousel--dragging]="dragging()"
@@ -64,69 +17,139 @@
         [attr.aria-hidden]="lyricsPage() === 1"
         [attr.inert]="lyricsPage() === 1 ? '' : null"
       >
-        <div class="media-controls">
-          <button
-            class="play-button"
-            type="button"
-            aria-label="Brano precedente"
-            [disabled]="!media().active || !connected()"
-            (click)="command.emit('prev')"
-          >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="4" y="6" width="2.5" height="12" rx="1.25" fill="currentColor" />
-              <path d="M18.5 6.5v11L9 12l9.5-5.5Z" fill="currentColor" />
-            </svg>
-          </button>
-          <button
-            class="play-button play-button--primary"
-            type="button"
-            [attr.aria-label]="media().status === 'playing' ? 'Pausa' : 'Riproduci'"
-            [disabled]="!media().active || !connected()"
-            (click)="command.emit('play_pause')"
-          >
-            @if (media().status === 'playing') {
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="6.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" />
-                <rect x="13.5" y="5" width="4" height="14" rx="1.5" fill="currentColor" />
-              </svg>
-            } @else {
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <div class="now-playing">
+          <div class="now-playing__header">
+            <div class="placeholder__art">
+              @if (media().thumbnail; as thumbnail) {
+                <img [src]="thumbnail" alt="Copertina del brano" />
+              } @else {
+                <svg class="placeholder__note" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path
+                    d="M7.5 14.25V4.5l8-1.75v9.5M7.5 14.25a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm8-2a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              }
+            </div>
+            <div class="placeholder__copy">
+              <strong class="media-title" [title]="media().title">{{
+                media().title || 'Nessun brano'
+              }}</strong>
+              <span class="media-artist">
+                @if (media().active) {
+                  {{ media().artist || media().app_id || 'Artista sconosciuto' }}
+                } @else if (connected()) {
+                  Avvia la musica in Spotify, YouTube o un'altra app
+                } @else {
+                  Avvio del servizio locale…
+                }
+              </span>
+              @if (error(); as error) {
+                <span class="media-error" role="status">{{ error }}</span>
+              }
+            </div>
+            @if (media().active) {
+              <span
+                class="waveform waveform--large"
+                [class.waveform--playing]="media().status === 'playing'"
+                aria-hidden="true"
+              >
+                <i></i><i></i><i></i><i></i><i></i><i></i>
+              </span>
+            }
+          </div>
+
+          <div class="media-progress" [class.media-progress--idle]="!media().active">
+            <span class="media-progress__time">{{
+              media().active ? formatTime(elapsedMs()) : '0:00'
+            }}</span>
+            <span
+              class="media-progress__track"
+              role="progressbar"
+              aria-label="Avanzamento del brano"
+              aria-valuemin="0"
+              [attr.aria-valuemax]="media().duration_ms"
+              [attr.aria-valuenow]="elapsedMs()"
+            >
+              <span class="media-progress__fill" [style.width.%]="progressPercent()"></span>
+            </span>
+            <span class="media-progress__time">{{ remainingLabel() }}</span>
+          </div>
+
+          <div class="media-controls">
+            <span class="media-controls__spacer" aria-hidden="true"></span>
+            <button
+              class="play-button"
+              type="button"
+              aria-label="Brano precedente"
+              [disabled]="!media().active || !connected()"
+              (click)="command.emit('prev')"
+            >
+              <svg viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
                 <path
-                  d="M8 5.85c0-.94 1.04-1.52 1.84-1.03l9 5.51a1.94 1.94 0 0 1 0 3.34l-9 5.51A1.22 1.22 0 0 1 8 18.15V5.85Z"
-                  fill="currentColor"
+                  d="M13 3.6v12.8c0 .8-.9 1.3-1.6.8L2.3 10.8a1 1 0 0 1 0-1.6l9.1-6.4c.7-.5 1.6 0 1.6.8Z"
+                />
+                <path
+                  d="M26 3.6v12.8c0 .8-.9 1.3-1.6.8l-9.1-6.4a1 1 0 0 1 0-1.6l9.1-6.4c.7-.5 1.6 0 1.6.8Z"
                 />
               </svg>
-            }
-          </button>
-          <button
-            class="play-button"
-            type="button"
-            aria-label="Brano successivo"
-            [disabled]="!media().active || !connected()"
-            (click)="command.emit('next')"
-          >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path d="M5.5 6.5v11L15 12 5.5 6.5Z" fill="currentColor" />
-              <rect x="17.5" y="6" width="2.5" height="12" rx="1.25" fill="currentColor" />
-            </svg>
-          </button>
-          <button
-            class="equalizer-toggle"
-            type="button"
-            aria-label="Apri Equalizer"
-            title="Equalizer"
-            (click)="openEqualizer.emit()"
-          >
-            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <path
-                d="M4 13V7m4 10V3m4 11V6m4 8V5"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-              />
-            </svg>
-            <span>EQ</span>
-          </button>
+            </button>
+            <button
+              class="play-button play-button--primary"
+              type="button"
+              [attr.aria-label]="media().status === 'playing' ? 'Pausa' : 'Riproduci'"
+              [disabled]="!media().active || !connected()"
+              (click)="command.emit('play_pause')"
+            >
+              @if (media().status === 'playing') {
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <rect x="5" y="3.5" width="5" height="17" rx="1.4" />
+                  <rect x="14" y="3.5" width="5" height="17" rx="1.4" />
+                </svg>
+              } @else {
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path
+                    d="M6 4.6c0-1 1.1-1.6 2-1.1l13 7.4c.9.5.9 1.7 0 2.2l-13 7.4c-.9.5-2-.1-2-1.1V4.6Z"
+                  />
+                </svg>
+              }
+            </button>
+            <button
+              class="play-button"
+              type="button"
+              aria-label="Brano successivo"
+              [disabled]="!media().active || !connected()"
+              (click)="command.emit('next')"
+            >
+              <svg viewBox="0 0 28 20" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M2 3.6v12.8c0 .8.9 1.3 1.6.8l9.1-6.4a1 1 0 0 0 0-1.6L3.6 2.8C2.9 2.3 2 2.8 2 3.6Z"
+                />
+                <path
+                  d="M15 3.6v12.8c0 .8.9 1.3 1.6.8l9.1-6.4a1 1 0 0 0 0-1.6l-9.1-6.4c-.7-.5-1.6 0-1.6.8Z"
+                />
+              </svg>
+            </button>
+            <button
+              class="equalizer-toggle"
+              type="button"
+              aria-label="Apri Equalizer"
+              title="Equalizer"
+              (click)="openEqualizer.emit()"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M4 13V7m4 10V3m4 11V6m4 8V5"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 

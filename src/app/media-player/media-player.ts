@@ -26,30 +26,17 @@ export class MediaPlayer {
   readonly command = output<MediaCommand>();
   readonly openEqualizer = output<void>();
 
-  readonly statusState = computed(() => {
-    if (!this.connected()) {
-      return 'offline';
-    }
-    const media = this.media();
-    return media.active ? media.status : 'idle';
-  });
-  readonly statusLabel = computed(() => {
-    switch (this.statusState()) {
-      case 'playing':
-        return 'In riproduzione';
-      case 'paused':
-        return 'In pausa';
-      case 'stopped':
-        return 'Fermo';
-      case 'offline':
-        return 'Connessione in corso';
-      default:
-        return 'Niente in riproduzione';
-    }
-  });
   readonly progressPercent = computed(() => {
     const duration = this.media().duration_ms;
     return duration > 0 ? Math.min(100, Math.max(0, (this.elapsedMs() / duration) * 100)) : 0;
+  });
+
+  readonly remainingLabel = computed(() => {
+    const media = this.media();
+    if (!media.active || media.duration_ms <= 0) {
+      return '-0:00';
+    }
+    return `-${this.formatTime(media.duration_ms - this.elapsedMs())}`;
   });
 
   readonly lyricsPage = signal<0 | 1>(0);

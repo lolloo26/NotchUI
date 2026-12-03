@@ -1,6 +1,15 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Component, DestroyRef, NgZone, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  NgZone,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
 import { Notes } from './notes/notes';
@@ -9,6 +18,7 @@ import { AppearanceSettings } from './settings/appearance-settings';
 import { Shelf } from './shelf/shelf';
 import { IslandSocketService } from './services/island-socket.service';
 import { IslandPositionService } from './services/island-position.service';
+import { dominantColor } from './services/media-color';
 import { ShelfService } from './services/shelf.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
 import { TimerService } from './services/timer.service';
@@ -54,8 +64,32 @@ export class App implements OnInit {
     { id: 'settings', label: 'Impostazioni' },
   ];
   protected readonly activeTabIndex = computed(() => TAB_IDS.indexOf(this.activeTab()));
+  /** Cosa mostra l'isola chiusa, come le "attività dal vivo" dell'iPhone. */
+  protected readonly compactMode = computed<'timer' | 'music' | 'idle'>(() => {
+    if (this.timer.visibleInCompact()) {
+      return 'timer';
+    }
+    return this.socket.media().active ? 'music' : 'idle';
+  });
+  /** Colore dominante della copertina, per l'onda sonora. */
+  protected readonly mediaRgb = signal('255 255 255');
 
   constructor() {
+    let colorRequest = 0;
+    effect(() => {
+      const thumbnail = this.socket.media().thumbnail;
+      const request = ++colorRequest;
+      if (!thumbnail) {
+        this.mediaRgb.set('255 255 255');
+        return;
+      }
+      void dominantColor(thumbnail).then((color) => {
+        if (request === colorRequest) {
+          this.mediaRgb.set(color ?? '255 255 255');
+        }
+      });
+    });
+
     if (!isTauri()) {
       return;
     }
@@ -85,17 +119,5 @@ export class App implements OnInit {
 
   protected hideEqualizer(): void {
     this.equalizerVisible.set(false);
-  }
-
-  protected formatPlaybackTime(milliseconds: number): string {
-    const totalSeconds = Math.floor(Math.max(0, milliseconds) / 1_000);
-    const seconds = String(totalSeconds % 60).padStart(2, '0');
-    const totalMinutes = Math.floor(totalSeconds / 60);
-    if (totalMinutes >= 60) {
-      const hours = Math.floor(totalMinutes / 60);
-      const minutes = String(totalMinutes % 60).padStart(2, '0');
-      return `${hours}:${minutes}:${seconds}`;
-    }
-    return `${totalMinutes}:${seconds}`;
   }
 }

@@ -1,80 +1,86 @@
 <section class="timer" [attr.data-status]="timer.status()" aria-label="Timer">
-  <div class="timer__dial">
-    <svg viewBox="0 0 120 120" aria-hidden="true">
-      <circle class="timer__track" cx="60" cy="60" [attr.r]="radius" />
-      <circle
-        class="timer__progress"
-        cx="60"
-        cy="60"
-        [attr.r]="radius"
-        [attr.stroke-dasharray]="circumference"
-        [attr.stroke-dashoffset]="dashOffset()"
-      />
-    </svg>
-    <div class="timer__readout" role="timer" aria-live="off">
-      <strong>{{ timer.label() }}</strong>
-      <span>{{ statusLabel() }}</span>
-    </div>
-  </div>
-
-  <div class="timer__side">
-    <div class="timer__presets" role="group" aria-label="Durate rapide">
-      @for (minutes of presets; track minutes) {
-        <button
-          type="button"
-          [class.timer__preset--active]="durationMinutes() === minutes"
-          [disabled]="timer.status() === 'running'"
-          (click)="timer.setDuration(minutes)"
-        >
-          {{ minutes }}′
-        </button>
-      }
-    </div>
-
-    <div class="timer__adjust" role="group" aria-label="Regola durata">
+  <div class="timer__live">
+    <div class="timer__buttons">
       <button
+        class="timer__round timer__round--main"
         type="button"
-        aria-label="Togli un minuto"
-        [disabled]="timer.status() === 'running'"
-        (click)="timer.adjust(-1)"
+        [attr.aria-label]="timer.status() === 'running' ? 'Metti in pausa' : 'Avvia'"
+        (click)="timer.toggle()"
       >
-        −1′
-      </button>
-      <button
-        type="button"
-        aria-label="Aggiungi un minuto"
-        [disabled]="timer.status() === 'running'"
-        (click)="timer.adjust(1)"
-      >
-        +1′
-      </button>
-    </div>
-
-    <div class="timer__controls">
-      <button class="timer__primary" type="button" (click)="timer.toggle()">
-        @switch (timer.status()) {
-          @case ('running') {
-            Pausa
-          }
-          @case ('paused') {
-            Riprendi
-          }
-          @case ('done') {
-            Ricomincia
-          }
-          @default {
-            Avvia
-          }
+        @if (timer.status() === 'running') {
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="5" width="4" height="14" rx="1.2" />
+            <rect x="14" y="5" width="4" height="14" rx="1.2" />
+          </svg>
+        } @else {
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path
+              d="M7.5 5.6c0-.9 1-1.5 1.8-1l10 6.4c.7.5.7 1.5 0 2l-10 6.4c-.8.5-1.8-.1-1.8-1V5.6Z"
+            />
+          </svg>
         }
       </button>
       <button
-        class="timer__secondary"
+        class="timer__round timer__round--close"
         type="button"
+        aria-label="Azzera il timer"
         [disabled]="timer.status() === 'idle'"
         (click)="timer.reset()"
       >
-        Azzera
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="m7 7 10 10M17 7 7 17"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+        </svg>
       </button>
     </div>
+
+    <div class="timer__readout" role="timer" aria-live="off">
+      <span>{{ statusLabel() }}</span>
+      <strong>{{ timer.label() }}</strong>
+    </div>
+  </div>
+
+  <div
+    class="timer__bar"
+    role="progressbar"
+    aria-label="Tempo trascorso"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="progressPercent()"
+  >
+    <span [style.width.%]="progressPercent()"></span>
+  </div>
+
+  <div class="timer__presets" role="group" aria-label="Durata">
+    <button
+      type="button"
+      aria-label="Togli un minuto"
+      [disabled]="timer.status() === 'running'"
+      (click)="timer.adjust(-1)"
+    >
+      −1′
+    </button>
+    @for (minutes of presets; track minutes) {
+      <button
+        type="button"
+        [class.timer__preset--active]="durationMinutes() === minutes"
+        [disabled]="timer.status() === 'running'"
+        (click)="timer.setDuration(minutes)"
+      >
+        {{ minutes }}′
+      </button>
+    }
+    <button
+      type="button"
+      aria-label="Aggiungi un minuto"
+      [disabled]="timer.status() === 'running'"
+      (click)="timer.adjust(1)"
+    >
+      +1′
+    </button>
   </div>
 </section>

@@ -1,4 +1,8 @@
-<main class="island-stage" [attr.data-appearance]="themeSettings.settings().preset">
+<main
+  class="island-stage"
+  [attr.data-appearance]="themeSettings.settings().preset"
+  [style.--media-rgb]="mediaRgb()"
+>
   <section
     class="island"
     [class.island--expanded]="expanded()"
@@ -7,41 +11,41 @@
   >
     <div
       class="island__compact"
-      [class.island__compact--idle]="!socket.media().active && !timer.visibleInCompact()"
+      [class.island__compact--idle]="compactMode() === 'idle'"
+      [attr.data-mode]="compactMode()"
       [class.island__compact--timer-done]="timer.status() === 'done'"
-      [attr.aria-label]="timer.visibleInCompact() ? 'Timer' : 'Riproduzione in corso'"
+      [attr.aria-label]="compactMode() === 'timer' ? 'Timer' : 'Riproduzione in corso'"
     >
-      @if (timer.visibleInCompact()) {
-        <svg
-          class="compact__icon compact__icon--timer"
-          viewBox="0 0 20 20"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle cx="10" cy="11" r="6" stroke="currentColor" stroke-width="1.5" />
-          <path
-            d="M10 8v3l2 1.5M8.25 3h3.5"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          />
-        </svg>
-        <span class="compact__time">{{ timer.status() === 'done' ? 'Fine!' : timer.label() }}</span>
-      } @else if (socket.media().thumbnail; as thumbnail) {
-        <img class="compact__cover" [src]="thumbnail" alt="" aria-hidden="true" />
-      } @else {
-        <svg class="compact__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <path
-            d="M12.5 3.5v9.25a2.25 2.25 0 1 1-1.5-2.12V6.1l6-1.35v6a2.25 2.25 0 1 1-1.5-2.12V3.5l-3 .68"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-      }
-      @if (socket.media().active && !timer.visibleInCompact()) {
-        <span class="compact__time">{{ formatPlaybackTime(socket.elapsedMs()) }}</span>
+      @switch (compactMode()) {
+        @case ('timer') {
+          <svg class="compact__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="11" r="6.25" stroke="currentColor" stroke-width="1.8" />
+            <path
+              d="M10 7.75V11l2.25 1.5M8 2.75h4"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="compact__time">{{
+            timer.status() === 'done' ? 'Fine' : timer.label()
+          }}</span>
+        }
+        @case ('music') {
+          @if (socket.media().thumbnail; as thumbnail) {
+            <img class="compact__cover" [src]="thumbnail" alt="" aria-hidden="true" />
+          } @else {
+            <span class="compact__cover compact__cover--empty" aria-hidden="true"></span>
+          }
+          <span
+            class="waveform"
+            [class.waveform--playing]="socket.media().status === 'playing'"
+            aria-hidden="true"
+          >
+            <i></i><i></i><i></i><i></i><i></i>
+          </span>
+        }
       }
     </div>
 

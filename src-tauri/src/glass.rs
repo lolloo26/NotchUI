@@ -33,7 +33,9 @@ struct WindowCompositionAttribData {
     size_of_data: usize,
 }
 
-#[link(name = "user32")]
+// Funzione non documentata: non è in user32.lib, quindi la colleghiamo
+// direttamente dalla DLL.
+#[link(name = "user32", kind = "raw-dylib")]
 unsafe extern "system" {
     fn SetWindowCompositionAttribute(hwnd: HWND, data: *mut WindowCompositionAttribData) -> i32;
 }

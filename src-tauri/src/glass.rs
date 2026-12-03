@@ -7,7 +7,10 @@
 //! forma dell'isola, così la sfocatura compare solo sotto la pillola o il
 //! pannello aperto, con la stessa animazione del CSS.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
+};
 
 use windows_sys::Win32::{
     Foundation::HWND,
@@ -38,6 +41,26 @@ struct WindowCompositionAttribData {
 #[link(name = "user32", kind = "raw-dylib")]
 unsafe extern "system" {
     fn SetWindowCompositionAttribute(hwnd: HWND, data: *mut WindowCompositionAttribData) -> i32;
+}
+
+/// Il tema scelto vuole la sfocatura (temi a vetro) oppure no.
+static BLUR_WANTED: AtomicBool = AtomicBool::new(false);
+/// Stato della sfocatura applicato davvero alla finestra.
+static BLUR_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_blur_wanted(enabled: bool) {
+    BLUR_WANTED.store(enabled, Ordering::Release);
+}
+
+/// Windows sfoca l'intero rettangolo della finestra anche se è ritagliata,
+/// quindi la sfocatura resta accesa solo con l'isola aperta e ferma (il
+/// pannello copre quasi tutta la finestra); con l'isola chiusa è spenta.
+pub fn sync_blur(hwnd: HWND, island_open_and_settled: bool) -> Result<(), String> {
+    let desired = BLUR_WANTED.load(Ordering::Acquire) && island_open_and_settled;
+    if BLUR_ACTIVE.swap(desired, Ordering::AcqRel) == desired {
+        return Ok(());
+    }
+    set_blur(hwnd, desired)
 }
 
 /// Attiva o disattiva la sfocatura di ciò che sta dietro la finestra.

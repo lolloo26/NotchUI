@@ -108,16 +108,13 @@ fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool)
 /// Attiva o disattiva la sfocatura nativa sotto l'isola (vetro vero).
 #[tauri::command]
 fn set_native_blur(window: WebviewWindow, enabled: bool) -> Result<(), String> {
+    // Il ciclo dell'isola applica la scelta appena l'isola è aperta e ferma.
+    let _ = window;
     #[cfg(target_os = "windows")]
-    {
-        let hwnd = window.hwnd().map_err(|error| error.to_string())?;
-        glass::set_blur(hwnd.0, enabled)
-    }
+    glass::set_blur_wanted(enabled);
     #[cfg(not(target_os = "windows"))]
-    {
-        let _ = (window, enabled);
-        Ok(())
-    }
+    let _ = enabled;
+    Ok(())
 }
 
 /// Apre un elemento della Mensola con l'applicazione predefinita di Windows,
@@ -389,7 +386,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         );
     }
 
-    if let Err(error) = glass::set_blur(hwnd.0, true) {
+    if let Err(error) = glass::set_blur(hwnd.0, false) {
         log::warn!("Native blur unavailable: {error}");
     }
     let initial_size = window.outer_size()?;
@@ -494,6 +491,11 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         Ok(hwnd) => {
                             if let Err(error) = region.update(hwnd.0, shape_for(expanded)) {
                                 log::warn!("Unable to shape the island window: {error}");
+                            }
+                            if let Err(error) =
+                                glass::sync_blur(hwnd.0, expanded && !region.is_animating())
+                            {
+                                log::warn!("Unable to update the native blur: {error}");
                             }
                         }
                         Err(error) => {

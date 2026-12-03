@@ -167,6 +167,12 @@ impl IslandRegion {
         self.started = Instant::now();
     }
 
+    /// Forza la prossima `update` a riapplicare la forma (per sicurezza, se
+    /// qualcun altro avesse cambiato la regione della finestra).
+    pub fn invalidate(&mut self) {
+        self.applied = None;
+    }
+
     pub fn is_animating(&self) -> bool {
         self.started.elapsed() < HEIGHT_DURATION
     }

@@ -366,7 +366,9 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
         .ok_or("main webview window was not created")?;
     let initial_position = centered_top_position(&window).map_err(std::io::Error::other)?;
     window.set_position(initial_position)?;
-    window.set_ignore_cursor_events(true)?;
+    // Niente set_ignore_cursor_events: rende la finestra "layered" e Windows
+    // ignora il ritaglio, sfocando tutto il rettangolo. I clic fuori dall'isola
+    // passano comunque alle app sotto grazie alla regione della finestra.
 
     let hwnd = window.hwnd()?;
     unsafe {
@@ -418,7 +420,12 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     thread::spawn(move || {
         let mut expanded = false;
+        let mut ticks: u32 = 0;
         loop {
+            ticks = ticks.wrapping_add(1);
+            if ticks % 64 == 0 && !region.is_animating() {
+                region.invalidate();
+            }
             if dragging.load(Ordering::Acquire) {
                 let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
                 if left_button_down {
@@ -475,17 +482,10 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         };
 
                         if inside != expanded {
-                            match window_for_thread.set_ignore_cursor_events(!inside) {
-                                Ok(()) => {
-                                    region.set_expanded(inside, shape_for(expanded));
-                                    expanded = inside;
-                                    if let Err(error) = app_handle.emit("island-state", expanded) {
-                                        log::error!("Unable to emit island-state event: {error}");
-                                    }
-                                }
-                                Err(error) => {
-                                    log::error!("Unable to update cursor event handling: {error}")
-                                }
+                            region.set_expanded(inside, shape_for(expanded));
+                            expanded = inside;
+                            if let Err(error) = app_handle.emit("island-state", expanded) {
+                                log::error!("Unable to emit island-state event: {error}");
                             }
                         }
                     }

@@ -8,6 +8,10 @@ on:
     # scaricabile, senza pubblicare una Release.
     branches:
       - 'feature/**'
+    # Modifiche solo a script o documentazione non ricompilano l'app.
+    paths-ignore:
+      - 'scripts/auto-update/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:

@@ -13,6 +13,21 @@
   gap: 12px;
   min-width: 0;
   min-height: 0;
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--island-text-rgb) / 0.22) transparent;
+}
+
+.appearance-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+.appearance-panel::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgb(var(--island-text-rgb) / 0.22);
 }
 
 .appearance-heading {
@@ -59,7 +74,7 @@
 
 .appearance-layout {
   display: grid;
-  flex: 1;
+  flex: 1 0 auto;
   grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
   gap: 18px;
   min-height: 0;
@@ -68,7 +83,7 @@
 .appearance-column {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
   min-width: 0;
 }
@@ -109,7 +124,7 @@
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
+  gap: 4px;
 }
 
 .preset-button {
@@ -226,8 +241,9 @@
 
 .color-options {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .color-swatch,
@@ -252,6 +268,14 @@
 .color-picker {
   overflow: hidden;
   border-style: dashed;
+}
+
+.color-swatch--auto {
+  background: conic-gradient(#b0a4ff, #5ab8ff, #5ee6c0, #ffb070, #ff5fd2, #b0a4ff);
+  color: #0d0f14;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
 }
 
 .color-picker input {
@@ -343,7 +367,7 @@
   }
 
   .preset-button {
-    min-height: 25px;
+    min-height: 23px;
   }
 
   .appearance-group input[type='range'] {

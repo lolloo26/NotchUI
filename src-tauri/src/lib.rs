@@ -102,6 +102,48 @@ fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool)
     state.inner().store(dragging, Ordering::Release);
 }
 
+/// Apre un elemento della Mensola con l'applicazione predefinita di Windows,
+/// oppure lo mostra selezionato in Esplora file quando `reveal` è vero.
+#[tauri::command]
+fn open_shelf_item(path: String, reveal: bool) -> Result<(), String> {
+    let target = std::path::Path::new(&path);
+    if !target.is_absolute() {
+        return Err("Il percorso deve essere assoluto.".to_string());
+    }
+    if !target.exists() {
+        return Err("Il file non esiste più.".to_string());
+    }
+    open_with_explorer(target, reveal)
+}
+
+#[cfg(target_os = "windows")]
+fn open_with_explorer(target: &std::path::Path, reveal: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+
+    let path = target.to_string_lossy();
+    if path.contains('"') {
+        return Err("Percorso non valido.".to_string());
+    }
+
+    let mut command = std::process::Command::new("explorer.exe");
+    if reveal {
+        command.raw_arg(format!("/select,\"{path}\""));
+    } else {
+        command.raw_arg(format!("\"{path}\""));
+    }
+    // explorer.exe restituisce spesso un exit code diverso da 0 anche quando
+    // riesce: basta verificare che il processo sia stato avviato.
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Impossibile aprire il file: {error}"))
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_with_explorer(_target: &std::path::Path, _reveal: bool) -> Result<(), String> {
+    Err("L'apertura dei file è supportata solo su Windows.".to_string())
+}
+
 fn read_island_position(window: &WebviewWindow) -> Result<IslandPosition, String> {
     let position = window.outer_position().map_err(|error| error.to_string())?;
     Ok(IslandPosition {
@@ -139,7 +181,8 @@ pub fn run() {
             get_island_position,
             set_island_position,
             reset_island_position,
-            set_island_dragging
+            set_island_dragging,
+            open_shelf_item
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

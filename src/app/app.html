@@ -7,10 +7,27 @@
   >
     <div
       class="island__compact"
-      [class.island__compact--idle]="!socket.media().active"
-      aria-label="Riproduzione in corso"
+      [class.island__compact--idle]="!socket.media().active && !timer.visibleInCompact()"
+      [class.island__compact--timer-done]="timer.status() === 'done'"
+      [attr.aria-label]="timer.visibleInCompact() ? 'Timer' : 'Riproduzione in corso'"
     >
-      @if (socket.media().thumbnail; as thumbnail) {
+      @if (timer.visibleInCompact()) {
+        <svg
+          class="compact__icon compact__icon--timer"
+          viewBox="0 0 20 20"
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle cx="10" cy="11" r="6" stroke="currentColor" stroke-width="1.5" />
+          <path
+            d="M10 8v3l2 1.5M8.25 3h3.5"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+          />
+        </svg>
+        <span class="compact__time">{{ timer.status() === 'done' ? 'Fine!' : timer.label() }}</span>
+      } @else if (socket.media().thumbnail; as thumbnail) {
         <img class="compact__cover" [src]="thumbnail" alt="" aria-hidden="true" />
       } @else {
         <svg class="compact__icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -23,7 +40,7 @@
           />
         </svg>
       }
-      @if (socket.media().active) {
+      @if (socket.media().active && !timer.visibleInCompact()) {
         <span class="compact__time">{{ formatPlaybackTime(socket.elapsedMs()) }}</span>
       }
     </div>
@@ -53,7 +70,10 @@
         <button
           class="tab"
           [class.tab--active]="activeTab() === tab.id"
+          [class.tab--icon-only]="tab.id === 'settings'"
           [attr.aria-current]="activeTab() === tab.id ? 'page' : null"
+          [attr.aria-label]="tab.label"
+          [title]="tab.label"
           (click)="selectTab(tab.id)"
           type="button"
         >
@@ -74,8 +94,14 @@
             </svg>
           } @else {
             <span class="tab__icon" aria-hidden="true">{{ tab.icon }}</span>
+            <span>{{ tab.label }}</span>
           }
-          <span>{{ tab.label }}</span>
+          @if (tab.id === 'shelf' && shelf.count() > 0) {
+            <span class="tab__badge" aria-hidden="true">{{ shelf.count() }}</span>
+          }
+          @if (tab.id === 'timer' && timer.status() === 'running') {
+            <span class="tab__dot" aria-hidden="true"></span>
+          }
         </button>
       }
     </nav>
@@ -98,18 +124,13 @@
           }
         }
         @case ('shelf') {
-          <div class="empty-state">
-            <span class="empty-state__icon" aria-hidden="true">▤</span>
-            <strong>La tua mensola</strong>
-            <span>Trascina qui i file che vuoi tenere a portata di mano.</span>
-          </div>
+          <app-shelf />
         }
         @case ('notes') {
-          <div class="empty-state">
-            <span class="empty-state__icon" aria-hidden="true">✎</span>
-            <strong>Appunti veloci</strong>
-            <span>Le tue note e i link preferiti, sempre a portata di clic.</span>
-          </div>
+          <app-notes />
+        }
+        @case ('timer') {
+          <app-timer />
         }
         @case ('stats') {
           <app-pc-stats [stats]="socket.stats()" [connected]="socket.status() === 'connected'" />

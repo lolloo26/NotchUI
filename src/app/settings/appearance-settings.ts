@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import {
+  ACCENT_COLORS,
   APPEARANCE_COLORS,
   APPEARANCE_PRESETS,
   ThemeSettingsService,
@@ -18,6 +19,7 @@ export class AppearanceSettings {
   protected readonly position = inject(IslandPositionService);
   protected readonly presets = APPEARANCE_PRESETS;
   protected readonly colors = APPEARANCE_COLORS;
+  protected readonly accents = ACCENT_COLORS;
 
   protected changeOpacity(event: Event): void {
     const input = event.target;
@@ -37,6 +39,13 @@ export class AppearanceSettings {
     const input = event.target;
     if (input instanceof HTMLInputElement) {
       this.theme.setColor(input.value);
+    }
+  }
+
+  protected changeAccent(event: Event): void {
+    const input = event.target;
+    if (input instanceof HTMLInputElement) {
+      this.theme.setAccent(input.value);
     }
   }
 

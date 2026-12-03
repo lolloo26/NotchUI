@@ -1,0 +1,143 @@
+<section class="notes" aria-label="Appunti veloci">
+  <form class="notes__composer" (submit)="submit($event)">
+    <input
+      #composer
+      type="text"
+      [attr.maxlength]="maxLength"
+      placeholder="Scrivi una nota o incolla un link e premi Invio…"
+      aria-label="Nuovo appunto"
+      autocomplete="off"
+      spellcheck="true"
+    />
+    <button type="submit" [disabled]="notes.full()" aria-label="Aggiungi appunto">
+      <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path
+          d="M8 3.5v9M3.5 8h9"
+          stroke="currentColor"
+          stroke-width="1.6"
+          stroke-linecap="round"
+        />
+      </svg>
+    </button>
+  </form>
+
+  @if (feedback(); as message) {
+    <button class="notes__feedback" type="button" role="alert" (click)="feedback.set(null)">
+      {{ message }}
+    </button>
+  }
+
+  @if (notes.count() === 0) {
+    <div class="empty-state notes__empty">
+      <span class="empty-state__icon" aria-hidden="true">✎</span>
+      <strong>Appunti veloci</strong>
+      <span>Le tue note e i link preferiti, sempre a portata di clic.</span>
+    </div>
+  } @else {
+    <ul class="notes__list" role="list">
+      @for (note of notes.notes(); track note.id) {
+        <li class="note" [class.note--pinned]="note.pinned">
+          @if (editingId() === note.id) {
+            <textarea
+              #editor
+              class="note__editor"
+              [value]="note.text"
+              [attr.maxlength]="maxLength"
+              aria-label="Modifica appunto"
+              rows="2"
+              (keydown)="onEditKeydown(note, $event)"
+              (blur)="finishEditing(note, $event)"
+            ></textarea>
+          } @else {
+            <button
+              class="note__text"
+              type="button"
+              title="Clic per modificare"
+              (click)="startEditing(note)"
+            >
+              {{ note.text }}
+            </button>
+          }
+
+          <span class="note__actions">
+            @if (findLink(note.text); as url) {
+              <button class="note__link" type="button" [title]="url" (click)="openLink(url)">
+                ↗ {{ linkLabel(url) }}
+              </button>
+            }
+            <button
+              type="button"
+              [class.note__action--active]="note.pinned"
+              [attr.aria-pressed]="note.pinned"
+              [title]="note.pinned ? 'Sblocca' : 'Fissa in alto'"
+              aria-label="Fissa in alto"
+              (click)="notes.togglePin(note.id)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M6 2.75h4l-.6 3.5 2.35 2.1v1.15H4.25V8.35L6.6 6.25 6 2.75ZM8 9.5v3.75"
+                  stroke="currentColor"
+                  stroke-width="1.3"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              [title]="copiedId() === note.id ? 'Copiato!' : 'Copia'"
+              aria-label="Copia appunto"
+              (click)="copy(note)"
+            >
+              @if (copiedId() === note.id) {
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="m3.5 8.5 3 3 6-7"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              } @else {
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect
+                    x="5.25"
+                    y="5.25"
+                    width="7.5"
+                    height="7.5"
+                    rx="1.5"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                  />
+                  <path
+                    d="M10.5 3.25H4.75a1.5 1.5 0 0 0-1.5 1.5v5.75"
+                    stroke="currentColor"
+                    stroke-width="1.3"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              }
+            </button>
+            <button
+              class="note__delete"
+              type="button"
+              title="Elimina"
+              aria-label="Elimina appunto"
+              (click)="notes.remove(note.id)"
+            >
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="m4.5 4.5 7 7m0-7-7 7"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </span>
+        </li>
+      }
+    </ul>
+  }
+</section>

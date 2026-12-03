@@ -1,0 +1,85 @@
+<section class="timer" [attr.data-status]="timer.status()" aria-label="Timer">
+  <div class="timer__dial">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="timer__track" cx="60" cy="60" [attr.r]="radius" />
+      <circle
+        class="timer__progress"
+        cx="60"
+        cy="60"
+        [attr.r]="radius"
+        [attr.stroke-dasharray]="circumference"
+        [attr.stroke-dashoffset]="dashOffset()"
+      />
+    </svg>
+    <div class="timer__readout" role="timer" aria-live="off">
+      <strong>{{ timer.label() }}</strong>
+      <span>{{ statusLabel() }}</span>
+    </div>
+  </div>
+
+  <div class="timer__side">
+    <div class="timer__heading">
+      <h2>Timer</h2>
+      <span>Durata: {{ durationMinutes() }} min</span>
+    </div>
+
+    <div class="timer__presets" role="group" aria-label="Durate rapide">
+      @for (minutes of presets; track minutes) {
+        <button
+          type="button"
+          [class.timer__preset--active]="durationMinutes() === minutes"
+          [disabled]="timer.status() === 'running'"
+          (click)="timer.setDuration(minutes)"
+        >
+          {{ minutes }}′
+        </button>
+      }
+    </div>
+
+    <div class="timer__adjust" role="group" aria-label="Regola durata">
+      <button
+        type="button"
+        aria-label="Togli un minuto"
+        [disabled]="timer.status() === 'running'"
+        (click)="timer.adjust(-1)"
+      >
+        −1′
+      </button>
+      <button
+        type="button"
+        aria-label="Aggiungi un minuto"
+        [disabled]="timer.status() === 'running'"
+        (click)="timer.adjust(1)"
+      >
+        +1′
+      </button>
+    </div>
+
+    <div class="timer__controls">
+      <button class="timer__primary" type="button" (click)="timer.toggle()">
+        @switch (timer.status()) {
+          @case ('running') {
+            Pausa
+          }
+          @case ('paused') {
+            Riprendi
+          }
+          @case ('done') {
+            Ricomincia
+          }
+          @default {
+            Avvia
+          }
+        }
+      </button>
+      <button
+        class="timer__secondary"
+        type="button"
+        [disabled]="timer.status() === 'idle'"
+        (click)="timer.reset()"
+      >
+        Azzera
+      </button>
+    </div>
+  </div>
+</section>

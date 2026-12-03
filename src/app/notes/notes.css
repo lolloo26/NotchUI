@@ -1,0 +1,206 @@
+:host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.notes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.notes__composer {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}
+
+.notes__composer input,
+.note__editor {
+  box-sizing: border-box;
+  border: 1px solid rgb(var(--island-text-rgb) / 0.14);
+  border-radius: 10px;
+  background: rgb(var(--island-text-rgb) / 0.05);
+  color: rgb(var(--island-text-rgb));
+  font: inherit;
+  font-size: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.notes__composer input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+}
+
+.notes__composer input::placeholder {
+  color: rgb(var(--island-muted-rgb) / 0.85);
+}
+
+.notes__composer input:focus,
+.note__editor:focus {
+  border-color: rgb(var(--island-accent-rgb) / 0.6);
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--island-accent-rgb) / 0.14);
+}
+
+.notes__composer button {
+  display: grid;
+  flex: 0 0 30px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgb(var(--island-accent-rgb) / 0.4);
+  border-radius: 10px;
+  background: rgb(var(--island-accent-rgb) / 0.18);
+  color: rgb(var(--island-accent-rgb));
+  cursor: pointer;
+}
+
+.notes__composer button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.notes__composer button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.notes__feedback {
+  padding: 5px 8px;
+  border: 1px solid rgb(var(--island-danger-rgb) / 0.35);
+  border-radius: 9px;
+  background: rgb(var(--island-danger-rgb) / 0.1);
+  color: rgb(var(--island-danger-rgb));
+  font: inherit;
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notes__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  margin: 0 -6px 0 0;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--island-text-rgb) / 0.22) transparent;
+}
+
+.note {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid rgb(var(--island-text-rgb) / 0.08);
+  border-radius: 11px;
+  background: rgb(var(--island-text-rgb) / 0.035);
+}
+
+.note--pinned {
+  border-color: rgb(var(--island-accent-rgb) / 0.3);
+  background: rgb(var(--island-accent-rgb) / 0.08);
+}
+
+.note__text {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--island-text-rgb));
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.note__editor {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 5px 8px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.note__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.note__actions button {
+  display: grid;
+  height: 22px;
+  min-width: 22px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgb(var(--island-muted-rgb));
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.note__actions button:hover {
+  background: rgb(var(--island-text-rgb) / 0.08);
+  color: rgb(var(--island-text-rgb));
+}
+
+.note__actions svg {
+  width: 12px;
+  height: 12px;
+}
+
+.note__actions .note__action--active {
+  color: rgb(var(--island-accent-rgb));
+}
+
+.note__actions .note__delete:hover {
+  color: rgb(var(--island-danger-rgb));
+}
+
+.note__actions .note__link {
+  max-width: 110px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--island-info-rgb) / 0.35);
+  background: rgb(var(--island-info-rgb) / 0.12);
+  color: rgb(var(--island-info-rgb));
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note__actions .note__link:hover {
+  background: rgb(var(--island-info-rgb) / 0.22);
+  color: rgb(var(--island-info-rgb));
+}
+
+.notes button:focus-visible {
+  outline: 2px solid rgb(var(--island-accent-rgb));
+  outline-offset: 2px;
+}

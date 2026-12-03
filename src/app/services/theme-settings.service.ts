@@ -1,11 +1,14 @@
 import { DOCUMENT } from '@angular/common';
 import { effect, Injectable, inject, signal } from '@angular/core';
 
-export type AppearancePresetId = 'liquid' | 'dark' | 'opaque' | 'ice' | 'custom';
+export type AppearancePresetId =
+  'liquid' | 'dark' | 'opaque' | 'ice' | 'aurora' | 'sunset' | 'neon' | 'sakura' | 'custom';
 
 export interface AppearanceSettings {
   preset: AppearancePresetId;
   color: string;
+  /** Colore accento personalizzato; `null` = automatico in base allo sfondo. */
+  accent: string | null;
   opacity: number;
   blur: number;
   borderOpacity: number;
@@ -20,6 +23,7 @@ const STORAGE_KEY = 'notchui.appearance';
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
   preset: 'liquid',
   color: '#141a26',
+  accent: null,
   opacity: 0.46,
   blur: 28,
   borderOpacity: 0.36,
@@ -29,6 +33,7 @@ export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
 const PRESET_VALUES: Record<BuiltInPreset, PresetAppearance> = {
   liquid: {
     color: '#141a26',
+    accent: null,
     opacity: 0.46,
     blur: 28,
     borderOpacity: 0.36,
@@ -36,6 +41,7 @@ const PRESET_VALUES: Record<BuiltInPreset, PresetAppearance> = {
   },
   dark: {
     color: '#171920',
+    accent: null,
     opacity: 0.72,
     blur: 20,
     borderOpacity: 0.26,
@@ -43,6 +49,7 @@ const PRESET_VALUES: Record<BuiltInPreset, PresetAppearance> = {
   },
   opaque: {
     color: '#101217',
+    accent: null,
     opacity: 0.95,
     blur: 0,
     borderOpacity: 0.2,
@@ -50,12 +57,49 @@ const PRESET_VALUES: Record<BuiltInPreset, PresetAppearance> = {
   },
   ice: {
     color: '#eaf2f8',
+    accent: null,
     opacity: 0.56,
     blur: 26,
     borderOpacity: 0.5,
     reflectionOpacity: 0.44,
   },
+  aurora: {
+    color: '#0b2a2c',
+    accent: '#5ee6c0',
+    opacity: 0.58,
+    blur: 26,
+    borderOpacity: 0.34,
+    reflectionOpacity: 0.26,
+  },
+  sunset: {
+    color: '#3a1a24',
+    accent: '#ffb070',
+    opacity: 0.6,
+    blur: 24,
+    borderOpacity: 0.32,
+    reflectionOpacity: 0.28,
+  },
+  neon: {
+    color: '#120a24',
+    accent: '#ff5fd2',
+    opacity: 0.74,
+    blur: 22,
+    borderOpacity: 0.44,
+    reflectionOpacity: 0.18,
+  },
+  sakura: {
+    color: '#fbe4ec',
+    accent: '#c2185b',
+    opacity: 0.62,
+    blur: 26,
+    borderOpacity: 0.5,
+    reflectionOpacity: 0.42,
+  },
 };
+
+function isBuiltInPreset(value: unknown): value is BuiltInPreset {
+  return typeof value === 'string' && Object.hasOwn(PRESET_VALUES, value);
+}
 
 export const APPEARANCE_PRESETS: ReadonlyArray<{
   id: BuiltInPreset;
@@ -67,6 +111,10 @@ export const APPEARANCE_PRESETS: ReadonlyArray<{
   { id: 'dark', label: 'Vetro Scuro', description: 'Equilibrato', color: '#171920' },
   { id: 'opaque', label: 'Opaco', description: 'Compatto e discreto', color: '#101217' },
   { id: 'ice', label: 'Ghiaccio', description: 'Freddo e luminoso', color: '#eaf2f8' },
+  { id: 'aurora', label: 'Aurora', description: 'Verde acqua boreale', color: '#0b2a2c' },
+  { id: 'sunset', label: 'Tramonto', description: 'Caldo e ambrato', color: '#3a1a24' },
+  { id: 'neon', label: 'Neon', description: 'Cyber notturno', color: '#120a24' },
+  { id: 'sakura', label: 'Sakura', description: 'Rosa chiaro', color: '#fbe4ec' },
 ];
 
 export const APPEARANCE_COLORS: ReadonlyArray<{
@@ -78,6 +126,18 @@ export const APPEARANCE_COLORS: ReadonlyArray<{
   { name: 'Blu notte', value: '#0c1930' },
   { name: 'Viola scuro', value: '#24182f' },
   { name: 'Bianco ghiaccio', value: '#eaf3fb' },
+];
+
+export const ACCENT_COLORS: ReadonlyArray<{
+  name: string;
+  value: string;
+}> = [
+  { name: 'Lavanda', value: '#b0a4ff' },
+  { name: 'Azzurro', value: '#5ab8ff' },
+  { name: 'Menta', value: '#5ee6c0' },
+  { name: 'Ambra', value: '#ffb070' },
+  { name: 'Fucsia', value: '#ff5fd2' },
+  { name: 'Corallo', value: '#ff6b6b' },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -108,11 +168,10 @@ function readStoredSettings(document: Document): AppearanceSettings {
     }
 
     const preset = parsed['preset'];
-    const knownPreset =
-      preset === 'liquid' || preset === 'dark' || preset === 'opaque' || preset === 'ice';
     return {
-      preset: knownPreset ? preset : 'custom',
+      preset: isBuiltInPreset(preset) ? preset : 'custom',
       color: isColor(parsed['color']) ? parsed['color'] : DEFAULT_APPEARANCE_SETTINGS.color,
+      accent: isColor(parsed['accent']) ? parsed['accent'] : null,
       opacity: clampNumber(parsed['opacity'], 0.15, 0.95, DEFAULT_APPEARANCE_SETTINGS.opacity),
       blur: clampNumber(parsed['blur'], 0, 32, DEFAULT_APPEARANCE_SETTINGS.blur),
       borderOpacity: clampNumber(
@@ -150,6 +209,37 @@ function luminance(channels: number[]): number {
   return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
 }
 
+function mixChannels(
+  channels: [number, number, number],
+  target: number,
+  amount: number,
+): [number, number, number] {
+  return channels.map((channel) => Math.round(channel + (target - channel) * amount)) as [
+    number,
+    number,
+    number,
+  ];
+}
+
+/**
+ * Adatta l'accento scelto allo sfondo: su superfici chiare scurisce gli accenti
+ * troppo luminosi, su superfici scure schiarisce quelli troppo cupi.
+ */
+function readableAccent(hex: string, lightSurface: boolean): [number, number, number] {
+  let channels = rgbChannels(hex);
+  for (let step = 0; step < 6; step += 1) {
+    const value = luminance(channels);
+    if (lightSurface && value > 0.22) {
+      channels = mixChannels(channels, 0, 0.18);
+    } else if (!lightSurface && value < 0.18) {
+      channels = mixChannels(channels, 255, 0.18);
+    } else {
+      break;
+    }
+  }
+  return channels;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ThemeSettingsService {
   private readonly document = inject(DOCUMENT);
@@ -184,6 +274,14 @@ export class ThemeSettingsService {
     });
   }
 
+  setAccent(accent: string | null): void {
+    if (accent !== null && !isColor(accent)) {
+      console.error('Ignoring invalid accent color.', accent);
+      return;
+    }
+    this.save({ ...this.appearance(), preset: 'custom', accent });
+  }
+
   setColor(color: string): void {
     if (!isColor(color)) {
       console.error('Ignoring invalid appearance color.', color);
@@ -212,6 +310,11 @@ export class ThemeSettingsService {
       (channel) => channel * settings.opacity + 128 * (1 - settings.opacity),
     );
     const lightSurface = luminance(blended) > 0.4;
+    const accent = settings.accent
+      ? readableAccent(settings.accent, lightSurface).join(' ')
+      : lightSurface
+        ? '85 69 165'
+        : '176 164 255';
     const variables: Record<string, string> = {
       '--island-bg-rgb': base.join(' '),
       '--island-opacity': String(settings.opacity),
@@ -222,7 +325,7 @@ export class ThemeSettingsService {
       '--island-muted-rgb': lightSurface ? '66 77 91' : '181 184 197',
       '--island-edge-rgb': lightSurface ? '38 49 62' : '255 255 255',
       '--island-highlight-rgb': '255 255 255',
-      '--island-accent-rgb': lightSurface ? '85 69 165' : '176 164 255',
+      '--island-accent-rgb': accent,
       '--island-positive-rgb': lightSurface ? '30 123 88' : '104 214 161',
       '--island-info-rgb': lightSurface ? '42 118 140' : '80 171 182',
       '--island-danger-rgb': lightSurface ? '163 48 59' : '255 154 154',

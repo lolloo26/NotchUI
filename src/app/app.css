@@ -279,6 +279,46 @@ app-root {
   line-height: 1;
 }
 
+.tab--icon-only {
+  flex: 0 0 38px;
+  padding: 0;
+}
+
+.tab__badge {
+  display: grid;
+  min-width: 14px;
+  height: 14px;
+  place-items: center;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  background: rgb(var(--island-accent-rgb) / 0.22);
+  color: rgb(var(--island-accent-rgb));
+  font-size: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: rgb(var(--island-positive-rgb));
+  box-shadow: 0 0 6px rgb(var(--island-positive-rgb) / 0.8);
+}
+
+.island__compact--timer-done .compact__icon,
+.island__compact--timer-done .compact__time {
+  color: rgb(var(--island-positive-rgb));
+  animation: compact-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes compact-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 .tab__icon--settings {
   display: block;
   width: 14px;
@@ -641,6 +681,11 @@ app-media-player {
   .media-carousel__track,
   .lyrics-line {
     transition: none;
+  }
+
+  .island__compact--timer-done .compact__icon,
+  .island__compact--timer-done .compact__time {
+    animation: none;
   }
 
   .lyrics__viewport {

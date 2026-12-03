@@ -27,7 +27,16 @@ multimediale viene inviato su `/ws` quando cambia.
 
 La finestra nativa resta fissa a 600 × 320 punti logici; il rilevamento del puntatore
 usa coordinate fisiche del monitor per gestire correttamente il ridimensionamento DPI.
-Mensola e Appunti sono attualmente segnaposto. Il controllo Musica legge la
+La **Mensola** raccoglie file e cartelle trascinati sull'isola (fino a 24, salvati
+come percorsi in locale): clic per aprirli con l'app predefinita, lente per
+mostrarli in Esplora file. Gli **Appunti** sono note veloci salvate in locale,
+con link apribili nel browser, copia negli appunti e note fissate in alto.
+Il **Timer** è un conto alla rovescia con durate rapide; mentre è attivo il tempo
+residuo compare anche nell'isola compatta e alla fine suona un breve avviso.
+Nelle Impostazioni sono disponibili i temi Liquid Glass, Vetro Scuro, Opaco,
+Ghiaccio, Aurora, Tramonto, Neon e Sakura, più un colore accento personalizzabile
+(adattato automaticamente per restare leggibile su sfondi chiari o scuri).
+Il controllo Musica legge la
 sessione SMTC attiva di Windows e supporta play/pausa, brano precedente e
 successivo. La scheda PC Stats mostra CPU e memoria RAM e, quando disponibile,
 utilizzo, temperatura e VRAM della GPU NVIDIA. Il tab Musica include un

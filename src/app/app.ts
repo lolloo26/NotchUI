@@ -3,16 +3,33 @@ import { listen } from '@tauri-apps/api/event';
 import { Component, DestroyRef, NgZone, OnInit, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
+import { Notes } from './notes/notes';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
+import { Shelf } from './shelf/shelf';
 import { IslandSocketService } from './services/island-socket.service';
 import { IslandPositionService } from './services/island-position.service';
+import { ShelfService } from './services/shelf.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
+import { TimerService } from './services/timer.service';
+import { Timer } from './timer/timer';
 
-type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
+type TabId = 'music' | 'shelf' | 'notes' | 'timer' | 'stats' | 'settings';
+
+const ACTIVE_TAB_KEY = 'notchui.activeTab';
+const TAB_IDS: readonly TabId[] = ['music', 'shelf', 'notes', 'timer', 'stats', 'settings'];
+
+function readStoredTab(): TabId {
+  try {
+    const stored = globalThis.localStorage?.getItem(ACTIVE_TAB_KEY);
+    return TAB_IDS.find((tab) => tab === stored) ?? 'music';
+  } catch {
+    return 'music';
+  }
+}
 
 @Component({
-  imports: [AppearanceSettings, Equalizer, MediaPlayer, PcStats],
+  imports: [AppearanceSettings, Equalizer, MediaPlayer, Notes, PcStats, Shelf, Timer],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -23,13 +40,16 @@ export class App implements OnInit {
   protected readonly themeSettings = inject(ThemeSettingsService);
   protected readonly socket = inject(IslandSocketService);
   protected readonly islandPosition = inject(IslandPositionService);
+  protected readonly shelf = inject(ShelfService);
+  protected readonly timer = inject(TimerService);
   protected readonly expanded = signal(false);
-  protected readonly activeTab = signal<TabId>('music');
+  protected readonly activeTab = signal<TabId>(readStoredTab());
   protected readonly equalizerVisible = signal(false);
   protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
     { id: 'notes', label: 'Appunti', icon: '✎' },
+    { id: 'timer', label: 'Timer', icon: '◷' },
     { id: 'stats', label: 'PC Stats', icon: '▥' },
     { id: 'settings', label: 'Impostazioni', icon: '' },
   ];
@@ -48,10 +68,18 @@ export class App implements OnInit {
 
   ngOnInit(): void {
     void this.islandPosition.initialize();
+    this.shelf.initialize();
+    const stopListening = this.shelf.onDragEnter(() => this.selectTab('shelf'));
+    this.destroyRef.onDestroy(stopListening);
   }
 
   protected selectTab(tab: TabId): void {
     this.activeTab.set(tab);
+    try {
+      globalThis.localStorage?.setItem(ACTIVE_TAB_KEY, tab);
+    } catch {
+      // La scheda attiva è solo una comodità: se non si salva, pazienza.
+    }
   }
 
   protected hideEqualizer(): void {

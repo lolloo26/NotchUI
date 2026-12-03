@@ -17,13 +17,13 @@
               class="preset-button"
               [class.preset-button--selected]="theme.settings().preset === preset.id"
               [attr.aria-pressed]="theme.settings().preset === preset.id"
+              [title]="preset.label + ' · ' + preset.description"
               type="button"
               (click)="theme.setPreset(preset.id)"
             >
               <span class="preset-swatch" [style.background-color]="preset.color"></span>
               <span class="preset-copy">
                 <strong>{{ preset.label }}</strong>
-                <span>{{ preset.description }}</span>
               </span>
             </button>
           }
@@ -84,6 +84,42 @@
           }
           <label class="color-picker" aria-label="Scegli un colore personalizzato">
             <input type="color" [value]="theme.settings().color" (input)="changeColor($event)" />
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset class="appearance-group">
+        <legend>Colore accento</legend>
+        <div class="color-options">
+          <button
+            class="color-swatch color-swatch--auto"
+            [class.color-swatch--selected]="theme.settings().accent === null"
+            [attr.aria-pressed]="theme.settings().accent === null"
+            aria-label="Accento automatico"
+            title="Automatico"
+            type="button"
+            (click)="theme.setAccent(null)"
+          >
+            A
+          </button>
+          @for (accent of accents; track accent.value) {
+            <button
+              class="color-swatch"
+              [class.color-swatch--selected]="theme.settings().accent === accent.value"
+              [style.background-color]="accent.value"
+              [attr.aria-label]="'Accento ' + accent.name"
+              [attr.aria-pressed]="theme.settings().accent === accent.value"
+              [title]="accent.name"
+              type="button"
+              (click)="theme.setAccent(accent.value)"
+            ></button>
+          }
+          <label class="color-picker" aria-label="Scegli un accento personalizzato">
+            <input
+              type="color"
+              [value]="theme.settings().accent ?? '#b0a4ff'"
+              (input)="changeAccent($event)"
+            />
           </label>
         </div>
       </fieldset>

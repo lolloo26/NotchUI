@@ -118,7 +118,13 @@ export class AppearanceSettings {
   }
 
   protected setBoolean(
-    setting: 'clearMode' | 'musicAmbiance' | 'glassBulge' | 'autoHideDock' | 'dockAllMonitors',
+    setting:
+      | 'clearMode'
+      | 'musicAmbiance'
+      | 'glassBulge'
+      | 'autoHideDock'
+      | 'dockAllMonitors'
+      | 'hideOnFullscreen',
     event: Event,
   ): void {
     const input = event.target;
@@ -148,6 +154,9 @@ export class AppearanceSettings {
           monitor: input.checked ? null : this.theme.settings()?.monitor ?? null,
           monitorPinned: input.checked ? false : this.theme.settings()?.monitorPinned ?? false,
         });
+        break;
+      case 'hideOnFullscreen':
+        this.theme.update({ hideOnFullscreen: input.checked });
         break;
     }
   }

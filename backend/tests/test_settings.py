@@ -23,6 +23,7 @@ class SettingsControllerTests(unittest.TestCase):
         state = self.settings.state
 
         self.assertEqual(state["schema"], 8)
+        self.assertTrue(state["hideOnFullscreen"])
         self.assertEqual(state["theme"], "beige")
         self.assertEqual(state["size"], "medium")
         self.assertEqual(state["ecoMode"], low_end_pc())
@@ -51,6 +52,12 @@ class SettingsControllerTests(unittest.TestCase):
         self.assertEqual(state["worldClocks"][0]["label"], "NYC")
         self.assertEqual(json.loads(self.state_path.read_text(encoding="utf-8")), state)
         self.assertEqual(SettingsController(self.state_path).state, state)
+
+    def test_hide_on_fullscreen_setting_is_persisted(self) -> None:
+        state = self.settings.update({"hideOnFullscreen": False})
+
+        self.assertFalse(state["hideOnFullscreen"])
+        self.assertFalse(SettingsController(self.state_path).state["hideOnFullscreen"])
 
     def test_invalid_patch_does_not_change_or_persist_state(self) -> None:
         with self.assertRaises(ValidationError):

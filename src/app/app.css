@@ -70,33 +70,10 @@ app-root img {
   padding: var(--dock-padding-x) var(--dock-padding);
 }
 
-.island--settings {
-  --dock-surface: rgb(12 14 19 / 0.94);
-  --dock-border: rgb(255 255 255 / 0.16);
-  --dock-card: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02));
-  --dock-card-border: rgb(255 255 255 / 0.16);
-  --dock-card-hover: rgb(255 255 255 / 0.1);
-  --dock-text: #f5f5f7;
-  --dock-text-muted: rgb(235 235 245 / 0.7);
-  --dock-text-faint: rgb(235 235 245 / 0.4);
-  --dock-track: rgb(0 0 0 / 0.28);
-  --dock-menu: rgb(20 23 31 / 0.9);
-  --dock-shadow: 0 16px 40px -8px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.1);
-  --island-text-rgb: 245 245 247;
-  --island-muted-rgb: 181 184 197;
-  --island-edge-rgb: 255 255 255;
-  color-scheme: dark;
-  background: var(--dock-surface);
-  -webkit-backdrop-filter: blur(32px) saturate(1.2);
-  backdrop-filter: blur(32px) saturate(1.2);
-}
-
 .island--settings .panel {
-  border-radius: 20px;
-  background: rgb(14 16 22 / 0.94);
-  box-shadow:
-    0 16px 40px -8px rgb(0 0 0 / 0.45),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  border-radius: var(--dock-card-radius);
+  background: var(--dock-menu);
+  box-shadow: var(--dock-shadow);
 }
 
 .island::before {

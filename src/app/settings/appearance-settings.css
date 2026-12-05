@@ -92,7 +92,7 @@ app-appearance-settings {
 
 .save-state--error,
 .settings-error {
-  color: #ff453a;
+  color: rgb(var(--island-danger-rgb));
 }
 
 .settings-error {
@@ -154,7 +154,8 @@ app-appearance-settings {
 
 .dock-card > .card-heading,
 .toggle-grid,
-.monitor-row {
+.monitor-row,
+.fullscreen-toggle {
   grid-column: 1 / -1;
 }
 
@@ -304,7 +305,7 @@ app-appearance-settings {
   appearance: none;
   border: 1px solid var(--dock-border);
   border-radius: 50%;
-  background: #0a84ff;
+  background: rgb(var(--island-accent-rgb));
 }
 
 .range-setting input[type='range']::-moz-range-track {
@@ -318,7 +319,7 @@ app-appearance-settings {
   height: 9px;
   border: 1px solid var(--dock-border);
   border-radius: 50%;
-  background: #0a84ff;
+  background: rgb(var(--island-accent-rgb));
 }
 
 .range-setting--inline {
@@ -359,6 +360,29 @@ app-appearance-settings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 7px;
+}
+
+.fullscreen-toggle {
+  align-items: center;
+  padding-top: 7px;
+  border-top: 1px solid var(--dock-card-border);
+}
+
+.fullscreen-toggle > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fullscreen-toggle strong {
+  color: var(--dock-text);
+  font-weight: 550;
+}
+
+.fullscreen-toggle small {
+  color: var(--dock-text-muted);
+  font-size: 8px;
+  line-height: 1.35;
 }
 
 .toggle-setting {
@@ -524,7 +548,7 @@ app-appearance-settings {
 }
 
 .layout-row .layout-row__remove {
-  color: #ff453a;
+  color: rgb(var(--island-danger-rgb));
   font-size: 15px;
 }
 

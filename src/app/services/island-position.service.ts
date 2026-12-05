@@ -68,6 +68,9 @@ export class IslandPositionService {
   private unlistenMoved?: () => void;
   private unlistenDragging?: () => void;
   private persistTimer?: ReturnType<typeof setTimeout>;
+  private hideOnFullscreenApplied?: boolean;
+  private hideOnFullscreenRequested?: boolean;
+  private hideOnFullscreenRequestSequence = 0;
   private initialized = false;
   private dragging = false;
   private pointerReleased = false;
@@ -169,6 +172,34 @@ export class IslandPositionService {
     } catch (error) {
       this.reportError("Non riesco a riportare l'isola al centro in alto.", error);
     }
+  }
+
+  setHideOnFullscreen(enabled: boolean): void {
+    if (!this.supported) {
+      return;
+    }
+    if (this.hideOnFullscreenRequested === enabled) {
+      return;
+    }
+    if (this.hideOnFullscreenRequested === undefined && this.hideOnFullscreenApplied === enabled) {
+      return;
+    }
+
+    const requestSequence = ++this.hideOnFullscreenRequestSequence;
+    this.hideOnFullscreenRequested = enabled;
+    void invoke<void>('set_hide_on_fullscreen', { enabled })
+      .then(() => {
+        if (requestSequence === this.hideOnFullscreenRequestSequence) {
+          this.hideOnFullscreenApplied = enabled;
+          this.hideOnFullscreenRequested = undefined;
+        }
+      })
+      .catch((error: unknown) => {
+        if (requestSequence === this.hideOnFullscreenRequestSequence) {
+          this.hideOnFullscreenRequested = undefined;
+          this.reportError('Non riesco ad applicare il comportamento a schermo intero.', error);
+        }
+      });
   }
 
   async applyDockPlacement(

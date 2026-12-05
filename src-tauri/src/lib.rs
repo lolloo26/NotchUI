@@ -49,12 +49,18 @@ impl Default for DockPlacement {
 #[derive(Default)]
 struct OverlayPlacement(Mutex<DockPlacement>);
 
+#[derive(Default)]
+struct HideOnFullscreen(Arc<AtomicBool>);
+
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
-    Foundation::POINT,
+    Foundation::{POINT, RECT},
+    Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
+    System::Threading::GetCurrentProcessId,
     UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
     UI::WindowsAndMessaging::{
-        GWL_EXSTYLE, GetCursorPos, GetWindowLongPtrW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
+        GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW,
+        GetWindowRect, GetWindowThreadProcessId, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
         SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_TOOLWINDOW,
     },
 };
@@ -253,6 +259,11 @@ fn set_island_dragging(state: tauri::State<'_, Arc<AtomicBool>>, dragging: bool)
     state.inner().store(dragging, Ordering::Release);
 }
 
+#[tauri::command]
+fn set_hide_on_fullscreen(state: tauri::State<'_, HideOnFullscreen>, enabled: bool) {
+    state.0.store(enabled, Ordering::Release);
+}
+
 fn read_island_position(window: &WebviewWindow) -> Result<IslandPosition, String> {
     let position = window.outer_position().map_err(|error| error.to_string())?;
     Ok(IslandPosition {
@@ -282,6 +293,7 @@ pub fn run() {
         .manage(Arc::new(AtomicBool::new(false)))
         .manage(BackendProcess::default())
         .manage(Arc::new(OverlayPlacement::default()))
+        .manage(HideOnFullscreen::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -293,7 +305,8 @@ pub fn run() {
             set_island_layout,
             set_island_position,
             reset_island_position,
-            set_island_dragging
+            set_island_dragging,
+            set_hide_on_fullscreen
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -481,6 +494,8 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     let dragging = app.state::<Arc<AtomicBool>>().inner().clone();
     let placement = app.state::<Arc<OverlayPlacement>>().inner().clone();
+    let hide_on_fullscreen = app.state::<HideOnFullscreen>().0.clone();
+    let own_process_id = unsafe { GetCurrentProcessId() };
     let window_for_thread = window.clone();
     let app_handle = app.handle().clone();
 
@@ -488,7 +503,55 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     thread::spawn(move || {
         let mut expanded = false;
+        let mut hidden_for_fullscreen = false;
         loop {
+            let fullscreen = hide_on_fullscreen.load(Ordering::Acquire)
+                && is_other_app_fullscreen(own_process_id);
+            if fullscreen {
+                match window_for_thread.is_visible() {
+                    Ok(true) => {
+                        if let Err(error) = window_for_thread.set_ignore_cursor_events(true) {
+                            log::error!("Unable to disable overlay input before hiding: {error}");
+                        }
+                        match window_for_thread.hide() {
+                            Ok(()) => {
+                                hidden_for_fullscreen = true;
+                                if expanded {
+                                    expanded = false;
+                                    if let Err(error) = app_handle.emit("island-state", false) {
+                                        log::error!("Unable to emit island-state event: {error}");
+                                    }
+                                }
+                            }
+                            Err(error) => {
+                                log::error!("Unable to hide the island during fullscreen: {error}");
+                                thread::sleep(Duration::from_millis(250));
+                            }
+                        }
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        log::warn!("Unable to read island visibility: {error}");
+                    }
+                }
+                thread::sleep(Duration::from_millis(30));
+                continue;
+            }
+
+            if hidden_for_fullscreen {
+                if let Err(error) = window_for_thread.set_ignore_cursor_events(true) {
+                    log::error!("Unable to restore overlay input handling: {error}");
+                }
+                match window_for_thread.show() {
+                    Ok(()) => hidden_for_fullscreen = false,
+                    Err(error) => {
+                        log::error!("Unable to restore the island after fullscreen: {error}");
+                        thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
+                }
+            }
+
             if dragging.load(Ordering::Acquire) {
                 let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
                 if left_button_down {
@@ -592,4 +655,48 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     });
 
     Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn is_other_app_fullscreen(own_process_id: u32) -> bool {
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_null() || foreground == GetShellWindow() {
+            return false;
+        }
+
+        let mut process_id = 0;
+        if GetWindowThreadProcessId(foreground, &mut process_id) == 0
+            || process_id == own_process_id
+        {
+            return false;
+        }
+
+        let mut window_rect = RECT::default();
+        if GetWindowRect(foreground, &mut window_rect) == 0 {
+            return false;
+        }
+
+        let monitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_null() {
+            return false;
+        }
+
+        let mut monitor_info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            rcMonitor: RECT::default(),
+            rcWork: RECT::default(),
+            dwFlags: 0,
+        };
+        if GetMonitorInfoW(monitor, &mut monitor_info) == 0 {
+            return false;
+        }
+
+        let monitor_rect = monitor_info.rcMonitor;
+        let tolerance = 2;
+        window_rect.left.abs_diff(monitor_rect.left) <= tolerance
+            && window_rect.top.abs_diff(monitor_rect.top) <= tolerance
+            && window_rect.right.abs_diff(monitor_rect.right) <= tolerance
+            && window_rect.bottom.abs_diff(monitor_rect.bottom) <= tolerance
+    }
 }

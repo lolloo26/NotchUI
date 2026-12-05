@@ -251,6 +251,18 @@
           />
         </label>
       </div>
+      <label class="toggle-setting fullscreen-toggle" for="hide-on-fullscreen">
+        <span>
+          <strong>Nascondi il notch a schermo intero</strong>
+          <small>Nasconde il notch quando un'altra app occupa tutto il monitor.</small>
+        </span>
+        <input
+          id="hide-on-fullscreen"
+          type="checkbox"
+          [checked]="theme.settings()?.hideOnFullscreen ?? true"
+          (change)="setBoolean('hideOnFullscreen', $event)"
+        />
+      </label>
     </section>
   </div>
   } @else {

@@ -1,7 +1,19 @@
-<main class="island-stage" [attr.data-appearance]="themeSettings.settings().preset">
+<main
+  class="island-stage"
+  [attr.data-theme]="themeSettings.settings()?.theme ?? 'beige'"
+  [attr.data-position]="themeSettings.settings()?.position ?? 'bottom'"
+  [attr.data-size]="themeSettings.settings()?.size ?? 'medium'"
+  [class.island-stage--vertical]="
+    themeSettings.settings()?.position === 'left' || themeSettings.settings()?.position === 'right'
+  "
+>
   <section
     class="island"
     [class.island--expanded]="expanded()"
+    [class.island--settings]="expanded() && currentTab() === 'settings'"
+    [class.island--vertical]="
+      themeSettings.settings()?.position === 'left' || themeSettings.settings()?.position === 'right'
+    "
     [attr.aria-expanded]="expanded()"
     aria-label="NotchUI"
   >
@@ -49,11 +61,11 @@
     </div>
 
     <nav class="tabs" aria-label="Sezioni">
-      @for (tab of tabs; track tab.id) {
+      @for (tab of tabs(); track tab.id) {
         <button
           class="tab"
-          [class.tab--active]="activeTab() === tab.id"
-          [attr.aria-current]="activeTab() === tab.id ? 'page' : null"
+          [class.tab--active]="currentTab() === tab.id"
+          [attr.aria-current]="currentTab() === tab.id ? 'page' : null"
           (click)="selectTab(tab.id)"
           type="button"
         >
@@ -81,7 +93,7 @@
     </nav>
 
     <div class="panel">
-      @switch (activeTab()) {
+      @switch (currentTab()) {
         @case ('music') {
           @if (equalizerVisible()) {
             <app-equalizer (close)="hideEqualizer()" />

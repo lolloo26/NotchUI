@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { Component, DestroyRef, NgZone, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, NgZone, OnInit, computed, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
@@ -25,14 +25,50 @@ export class App implements OnInit {
   protected readonly islandPosition = inject(IslandPositionService);
   protected readonly expanded = signal(false);
   protected readonly activeTab = signal<TabId>('music');
+  protected readonly currentTab = computed(() => {
+    const activeTab = this.activeTab();
+    return this.tabs().some((tab) => tab.id === activeTab)
+      ? activeTab
+      : (this.tabs()[0]?.id ?? 'settings');
+  });
   protected readonly equalizerVisible = signal(false);
-  protected readonly tabs: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
+  private readonly tabItems: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
     { id: 'notes', label: 'Appunti', icon: '✎' },
     { id: 'stats', label: 'PC Stats', icon: '▥' },
     { id: 'settings', label: 'Impostazioni', icon: '' },
   ];
+  protected readonly tabs = computed(() => {
+    const layout = this.socket.layout();
+    const settings = this.socket.settings();
+    const moduleIndexes = new Map(
+      (layout ?? []).map((entry, index) => [entry.widgetId, index]),
+    );
+    const disabledModules = settings?.disabledModules ?? [];
+    const visible = this.tabItems.filter((tab) => {
+      if (tab.id === 'music') {
+        return (
+          !disabledModules.includes('media') &&
+          (layout === null || moduleIndexes.has('media'))
+        );
+      }
+      if (tab.id === 'stats') {
+        return !disabledModules.includes('cpu') && (layout === null || moduleIndexes.has('cpu'));
+      }
+      return true;
+    });
+    const priority = (tab: (typeof this.tabItems)[number]): number => {
+      if (tab.id === 'music') {
+        return moduleIndexes.get('media') ?? Number.MAX_SAFE_INTEGER;
+      }
+      if (tab.id === 'stats') {
+        return moduleIndexes.get('cpu') ?? Number.MAX_SAFE_INTEGER;
+      }
+      return this.tabItems.findIndex((item) => item.id === tab.id) + 1_000;
+    };
+    return [...visible].sort((left, right) => priority(left) - priority(right));
+  });
 
   constructor() {
     if (!isTauri()) {

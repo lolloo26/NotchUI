@@ -9,10 +9,13 @@ from typing import Any
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import ValidationError
 
 from modules.equalizer import EqualizerController
+from modules.layout import LayoutController
 from modules.lyrics import LyricsController, empty_lyrics
 from modules.media import MediaController
+from modules.settings import SettingsController
 from modules.stats import StatsCollector, run_stats_updates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -32,6 +35,8 @@ media = MediaController()
 equalizer = EqualizerController()
 lyrics = LyricsController()
 stats_collector = StatsCollector()
+settings_controller = SettingsController()
+layout_controller = LayoutController()
 clients: set[WebSocket] = set()
 
 
@@ -190,6 +195,10 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     await websocket.send_json({"type": "media_update", "data": media.state})
     await websocket.send_json({"type": "lyrics_update", "data": lyrics.state})
     await websocket.send_json({"type": "equalizer_state", "data": equalizer.state})
+    await websocket.send_json(
+        {"type": "settings_state", "data": settings_controller.state}
+    )
+    await websocket.send_json({"type": "layout_state", "data": layout_controller.state})
 
     try:
         while True:
@@ -208,6 +217,89 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 continue
 
             message_type = message.get("type")
+            if message_type == "layout_update":
+                request_id = message.get("request_id")
+                if not isinstance(request_id, str):
+                    request_id = None
+                try:
+                    state = layout_controller.update(message.get("layout"))
+                except ValueError as error:
+                    await websocket.send_json(
+                        {
+                            "type": "layout_error",
+                            "request_id": request_id,
+                            "message": str(error),
+                            "data": layout_controller.state,
+                        }
+                    )
+                except OSError:
+                    logger.exception("Unable to persist widget layout.")
+                    await websocket.send_json(
+                        {
+                            "type": "layout_error",
+                            "request_id": request_id,
+                            "message": "Unable to save widget layout locally.",
+                            "data": layout_controller.state,
+                        }
+                    )
+                else:
+                    await broadcast_message(
+                        {
+                            "type": "layout_changed",
+                            "request_id": request_id,
+                            "data": state,
+                        }
+                    )
+                continue
+
+            if message_type == "settings_patch":
+                request_id = message.get("request_id")
+                if not isinstance(request_id, str):
+                    request_id = None
+                try:
+                    state = settings_controller.update(message.get("patch"))
+                except ValidationError as error:
+                    details = "; ".join(
+                        f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}"
+                        for item in error.errors(include_input=False)
+                    )
+                    await websocket.send_json(
+                        {
+                            "type": "settings_error",
+                            "request_id": request_id,
+                            "message": details or "Settings patch failed validation.",
+                            "data": settings_controller.state,
+                        }
+                    )
+                except ValueError as error:
+                    await websocket.send_json(
+                        {
+                            "type": "settings_error",
+                            "request_id": request_id,
+                            "message": str(error),
+                            "data": settings_controller.state,
+                        }
+                    )
+                except OSError:
+                    logger.exception("Unable to persist settings.")
+                    await websocket.send_json(
+                        {
+                            "type": "settings_error",
+                            "request_id": request_id,
+                            "message": "Unable to save settings locally.",
+                            "data": settings_controller.state,
+                        }
+                    )
+                else:
+                    await broadcast_message(
+                        {
+                            "type": "settings_changed",
+                            "request_id": request_id,
+                            "data": state,
+                        }
+                    )
+                continue
+
             if isinstance(message_type, str) and message_type in EQUALIZER_COMMANDS:
                 try:
                     if message_type == "eq_set_preset":

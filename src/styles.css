@@ -1,19 +1,54 @@
 @import './app/app.css';
+@import './app/settings/appearance-settings.css';
 
 :root {
-  --island-bg-rgb: 20 26 38;
-  --island-opacity: 0.46;
-  --island-blur: 28px;
-  --island-border-opacity: 0.36;
-  --island-reflection-opacity: 0.3;
-  --island-text-rgb: 248 248 252;
-  --island-muted-rgb: 181 184 197;
-  --island-edge-rgb: 255 255 255;
+  --dock-surface: #F0EBE4;
+  --dock-border: rgb(60 40 20 / 0.09);
+  --dock-card: oklch(88.6% 0.017 70);
+  --dock-card-border: rgb(60 40 20 / 0.06);
+  --dock-card-hover: oklch(85.5% 0.02 70);
+  --dock-text: #1d1813;
+  --dock-text-muted: rgb(70 55 40 / 0.72);
+  --dock-text-faint: rgb(70 55 40 / 0.42);
+  --dock-track: rgb(60 40 20 / 0.09);
+  --dock-menu: #F0EBE4;
+  --dock-shadow: 0 8px 28px rgb(60 40 20 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.8);
+  --dock-surface-sheen: linear-gradient(165deg, rgb(255 255 255 / 0.08), transparent 42%);
+  --dock-highlight: linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06) 1px, transparent 38%);
+  --dock-backdrop-filter: blur(20px) saturate(140%);
+  --dock-height: 48px;
+  --dock-padding: 5px;
+  --dock-padding-x: 10px;
+  --dock-gap: 6px;
+  --dock-unit: 100px;
+  --dock-radius: 22px;
+  --dock-card-radius: 16px;
+  --dock-icon-size: 30px;
+  --dock-font-size: 13px;
+  --dock-small-size: 11px;
+  --dock-large-size: 17px;
+  --dock-width: min(calc(2 * var(--dock-unit) + var(--dock-gap)), 96vw);
+  --glass-frost: 0.2;
+  --glass-blur: 40px;
+  --glass-refraction: 1;
+  --glass-tint-layer: none;
+  --dock-text-shadow: none;
+  --dock-icon-shadow: none;
+  --island-bg-rgb: 240 235 228;
+  --island-opacity: 1;
+  --island-blur: 40px;
+  --island-border-opacity: 1;
+  --island-reflection-opacity: 0.2;
+  --island-text-rgb: 29 24 19;
+  --island-muted-rgb: 70 55 40;
+  --island-edge-rgb: 60 40 20;
   --island-highlight-rgb: 255 255 255;
-  --island-accent-rgb: 176 164 255;
-  --island-positive-rgb: 104 214 161;
-  --island-info-rgb: 80 171 182;
-  --island-danger-rgb: 255 154 154;
+  --island-accent-rgb: 10 132 255;
+  --island-positive-rgb: 48 209 88;
+  --island-info-rgb: 10 132 255;
+  --island-warning-rgb: 255 179 64;
+  --island-danger-rgb: 163 48 59;
+  --island-purple-rgb: 191 90 242;
 }
 
 html,
@@ -28,7 +63,16 @@ body {
 }
 
 body {
-  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[dir='rtl'] app-root {
+  font-family: 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif;
+  letter-spacing: normal;
+}
+
+:root[dir='rtl'] app-root * {
+  letter-spacing: normal;
 }
 
 app-root {

@@ -1,115 +1,341 @@
 <section class="appearance-panel" aria-labelledby="appearance-title">
   <header class="appearance-heading">
     <div>
-      <h2 id="appearance-title">Impostazioni</h2>
-      <span>Modifica il vetro in tempo reale</span>
+      <h2 id="appearance-title">Aspetto</h2>
+      <span>Personalizza superficie, vetro e dock</span>
     </div>
-    <button class="reset-button" type="button" (click)="theme.reset()">Ripristina default</button>
+    <div class="appearance-actions">
+      <span
+        class="save-state"
+        [class.save-state--error]="theme.saveStatus() === 'error'"
+        [attr.aria-live]="theme.saveStatus() === 'error' ? 'assertive' : 'polite'"
+      >
+        @switch (theme.saveStatus()) {
+          @case ('loading') { Connessione… }
+          @case ('saving') { Salvataggio… }
+          @case ('error') { Errore }
+          @default { Salvato }
+        }
+      </span>
+      <button class="reset-button" type="button" (click)="resetAppearance()">
+        Ripristina
+      </button>
+    </div>
   </header>
 
+  @if (theme.saveError(); as saveError) {
+    <p class="settings-error" role="alert">{{ saveError }}</p>
+  }
+
+  @if (position.error(); as positionError) {
+    <p class="settings-error" role="alert">{{ positionError }}</p>
+  }
+
+  <nav class="settings-view-nav" aria-label="Impostazioni">
+    <button
+      type="button"
+      [class.settings-view-nav__item--selected]="activeSettingsView() === 'appearance'"
+      [attr.aria-pressed]="activeSettingsView() === 'appearance'"
+      (click)="setSettingsView('appearance')"
+    >
+      Aspetto
+    </button>
+    <button
+      type="button"
+      [class.settings-view-nav__item--selected]="activeSettingsView() === 'layout'"
+      [attr.aria-pressed]="activeSettingsView() === 'layout'"
+      (click)="setSettingsView('layout')"
+    >
+      Layout
+    </button>
+  </nav>
+
+  @if (activeSettingsView() === 'appearance') {
   <div class="appearance-layout">
-    <div class="appearance-column">
-      <fieldset class="appearance-group">
-        <legend>Preset rapidi</legend>
-        <div class="preset-grid">
-          @for (preset of presets; track preset.id) {
+    <section class="appearance-card theme-card" aria-labelledby="theme-heading">
+      <div class="card-heading">
+        <h3 id="theme-heading">Tema</h3>
+        <span>{{ theme.settings()?.theme ?? 'beige' }}</span>
+      </div>
+      <div class="theme-grid">
+        @for (item of themes; track item.id) {
+          <button
+            class="theme-option"
+            [class.theme-option--selected]="theme.settings()?.theme === item.id"
+            [style.background]="item.preview"
+            [attr.aria-label]="item.label"
+            [attr.aria-pressed]="theme.settings()?.theme === item.id"
+            [title]="item.label"
+            type="button"
+            (click)="setTheme(item.id)"
+          >
+            <span class="theme-option__swatch" aria-hidden="true"></span>
+          </button>
+        }
+      </div>
+
+      <div class="setting-row accent-row">
+        <label for="appearance-accent">Colore accent</label>
+        <input
+          id="appearance-accent"
+          type="color"
+          [value]="theme.settings()?.accent ?? '#0A84FF'"
+          (input)="changeAccent($event)"
+        />
+      </div>
+    </section>
+
+    <section class="appearance-card glass-card" aria-labelledby="glass-heading">
+      <div class="card-heading">
+        <h3 id="glass-heading">Vetro</h3>
+        <span>Fallback glass CSS</span>
+      </div>
+      <div class="glass-presets">
+        @for (preset of glassPresets; track preset.label) {
+          <button
+            class="glass-preset"
+            type="button"
+            (click)="applyGlassPreset(preset)"
+          >
+            {{ preset.label }}
+          </button>
+        }
+      </div>
+      <div class="setting-row">
+        <label for="glass-tint">Tinta</label>
+        <select
+          id="glass-tint"
+          [value]="theme.settings()?.glassTint ?? 'clear'"
+          (change)="changeTint($event)"
+        >
+          @for (tint of tints; track tint.id) {
+            <option [value]="tint.id">{{ tint.label }}</option>
+          }
+        </select>
+      </div>
+      <label class="range-setting" for="glass-frost">
+        <span>Frost <output>{{ ((theme.settings()?.glassFrostLevel ?? 0.2) * 100) | number: '1.0-0' }}%</output></span>
+        <input
+          id="glass-frost"
+          type="range"
+          min="0"
+          max="1"
+          step="0.01"
+          [value]="theme.settings()?.glassFrostLevel ?? 0.2"
+          (input)="changeSlider('glassFrostLevel', $event)"
+        />
+      </label>
+      <label class="range-setting" for="glass-refraction">
+        <span>Refrazione <output>{{ ((theme.settings()?.glassRefraction ?? 1) * 100) | number: '1.0-0' }}%</output></span>
+        <input
+          id="glass-refraction"
+          type="range"
+          min="0.5"
+          max="2"
+          step="0.05"
+          [value]="theme.settings()?.glassRefraction ?? 1"
+          (input)="changeSlider('glassRefraction', $event)"
+        />
+      </label>
+    </section>
+
+    <section class="appearance-card dock-card" aria-labelledby="dock-heading">
+      <div class="card-heading">
+        <h3 id="dock-heading">Dock</h3>
+        <span>Le modifiche si applicano subito</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Dimensione</span>
+        <div class="segmented-control" role="group" aria-label="Dimensione dock">
+          @for (size of sizes; track size.id) {
             <button
-              class="preset-button"
-              [class.preset-button--selected]="theme.settings().preset === preset.id"
-              [attr.aria-pressed]="theme.settings().preset === preset.id"
               type="button"
-              (click)="theme.setPreset(preset.id)"
+              [class.segmented-control__item--selected]="theme.settings()?.size === size.id"
+              [attr.aria-pressed]="theme.settings()?.size === size.id"
+              (click)="setSize(size.id)"
             >
-              <span class="preset-swatch" [style.background-color]="preset.color"></span>
-              <span class="preset-copy">
-                <strong>{{ preset.label }}</strong>
-                <span>{{ preset.description }}</span>
-              </span>
+              {{ size.label }}
             </button>
           }
         </div>
-      </fieldset>
-
-      <fieldset class="appearance-group">
-        <legend>
-          <label for="appearance-opacity">Opacità sfondo</label>
-          <output for="appearance-opacity">
-            {{ theme.settings().opacity * 100 | number: '1.0-0' }}%
-          </output>
-        </legend>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Posizione</span>
+        <div class="segmented-control" role="group" aria-label="Posizione dock">
+          @for (position of positions; track position.id) {
+            <button
+              type="button"
+              [class.segmented-control__item--selected]="theme.settings()?.position === position.id"
+              [attr.aria-pressed]="theme.settings()?.position === position.id"
+              (click)="setPosition(position.id)"
+            >
+              {{ position.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <label class="range-setting range-setting--inline" for="dock-radius">
+        <span>Raggio <output>{{ theme.settings()?.dockRadius ?? 22 }} px</output></span>
         <input
-          id="appearance-opacity"
+          id="dock-radius"
           type="range"
-          min="0.15"
-          max="0.95"
-          step="0.01"
-          [value]="theme.settings().opacity"
-          (input)="changeOpacity($event)"
+          min="8"
+          max="34"
+          step="1"
+          [value]="theme.settings()?.dockRadius ?? 22"
+          (input)="changeSlider('dockRadius', $event)"
         />
-      </fieldset>
-    </div>
-
-    <div class="appearance-column">
-      <fieldset class="appearance-group">
-        <legend>
-          <label for="appearance-glass">Intensità vetro</label>
-          <output for="appearance-glass">{{ theme.settings().blur }} px</output>
-        </legend>
+      </label>
+      <label class="range-setting range-setting--inline" for="dock-offset">
+        <span>Margine bordo <output>{{ theme.settings()?.dockOffset ?? 10 }} px</output></span>
         <input
-          id="appearance-glass"
+          id="dock-offset"
           type="range"
           min="0"
-          max="32"
+          max="48"
           step="1"
-          [value]="theme.settings().blur"
-          (input)="changeGlassIntensity($event)"
+          [value]="theme.settings()?.dockOffset ?? 10"
+          (input)="changeSlider('dockOffset', $event)"
         />
-        <span class="control-hint">Blur e riflessi del bordo</span>
-      </fieldset>
-
-      <fieldset class="appearance-group">
-        <legend>Colore di sfondo</legend>
-        <div class="color-options">
-          @for (color of colors; track color.value) {
-            <button
-              class="color-swatch"
-              [class.color-swatch--selected]="theme.settings().color === color.value"
-              [style.background-color]="color.value"
-              [attr.aria-label]="color.name"
-              [attr.aria-pressed]="theme.settings().color === color.value"
-              [title]="color.name"
-              type="button"
-              (click)="theme.setColor(color.value)"
-            ></button>
-          }
-          <label class="color-picker" aria-label="Scegli un colore personalizzato">
-            <input type="color" [value]="theme.settings().color" (input)="changeColor($event)" />
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset class="appearance-group position-group">
-        <legend>Posizione</legend>
-        <label class="position-lock">
+      </label>
+      @if (theme.monitors().length > 1) {
+        <label class="toggle-setting">
+          <span>Usa monitor selezionato</span>
           <input
             type="checkbox"
-            [checked]="position.locked()"
-            (change)="changePositionLock($event)"
+            [checked]="theme.settings()?.dockAllMonitors === false"
+            (change)="setBoolean('dockAllMonitors', $event)"
           />
-          <span>Blocca posizione</span>
         </label>
-        <button
-          class="reset-button position-reset"
-          type="button"
-          [disabled]="!position.supported"
-          (click)="position.resetToCenter()"
-        >
-          Ripristina al centro in alto
-        </button>
-        @if (position.error(); as error) {
-          <span class="position-error" role="alert">{{ error }}</span>
+        @if (theme.settings()?.dockAllMonitors === false) {
+          <label class="setting-row monitor-row" for="dock-monitor">
+            <span>Monitor</span>
+            <select
+              id="dock-monitor"
+              [value]="theme.settings()?.monitor ?? ''"
+              (change)="selectMonitor($event)"
+            >
+              <option value="">Principale</option>
+              @for (monitor of theme.monitors(); track monitor.id) {
+                <option [value]="monitor.id">
+                  {{ monitor.name ?? 'Monitor' }} · {{ monitor.width }}×{{ monitor.height }}
+                </option>
+              }
+            </select>
+          </label>
         }
-      </fieldset>
-    </div>
+      }
+      <div class="toggle-grid">
+        <label class="toggle-setting">
+          <span>Clear mode</span>
+          <input
+            type="checkbox"
+            [checked]="theme.settings()?.clearMode ?? false"
+            (change)="setBoolean('clearMode', $event)"
+          />
+        </label>
+        <label class="toggle-setting">
+          <span>Music ambiance</span>
+          <input
+            type="checkbox"
+            [checked]="theme.settings()?.musicAmbiance ?? false"
+            (change)="setBoolean('musicAmbiance', $event)"
+          />
+        </label>
+        <label class="toggle-setting">
+          <span>Bulge al puntatore</span>
+          <input
+            type="checkbox"
+            [checked]="theme.settings()?.glassBulge ?? true"
+            (change)="setBoolean('glassBulge', $event)"
+          />
+        </label>
+      </div>
+    </section>
   </div>
+  } @else {
+    <section class="layout-editor" aria-labelledby="layout-heading">
+      <header class="layout-editor__heading">
+        <div>
+          <h3 id="layout-heading">Moduli del dock</h3>
+          <p>Riordina i moduli disponibili. Quelli non ancora supportati restano salvati.</p>
+        </div>
+        <span
+          class="save-state"
+          [class.save-state--error]="theme.layoutSaveStatus() === 'error'"
+          aria-live="polite"
+        >
+          @switch (theme.layoutSaveStatus()) {
+            @case ('loading') { Connessione… }
+            @case ('saving') { Salvataggio… }
+            @case ('error') { Errore }
+            @default { Salvato }
+          }
+        </span>
+      </header>
+      @if (theme.layoutError(); as layoutError) {
+        <p class="settings-error" role="alert">{{ layoutError }}</p>
+      }
+      @if (theme.layout(); as layout) {
+        <div class="layout-add">
+          @for (widget of editableWidgets; track widget.id) {
+            @if (isWidgetAvailable(widget.id)) {
+              <button type="button" class="layout-add__button" (click)="addWidget(widget.id)">
+                + {{ widget.label }}
+              </button>
+            }
+          }
+        </div>
+        <ol class="layout-list" aria-label="Ordine dei moduli">
+          @for (entry of layout; track entry.instanceId; let index = $index) {
+            <li class="layout-row">
+              <div class="layout-row__move">
+                <button
+                  type="button"
+                  aria-label="Sposta su"
+                  [disabled]="index === 0"
+                  (click)="moveLayoutEntry(index, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label="Sposta giù"
+                  [disabled]="index === layout.length - 1"
+                  (click)="moveLayoutEntry(index, 1)"
+                >
+                  ↓
+                </button>
+              </div>
+              <span class="layout-row__name">{{ layoutLabel(entry.widgetId) }}</span>
+              <code>{{ entry.instanceId }}</code>
+              <select
+                [attr.aria-label]="'Dimensione ' + layoutLabel(entry.widgetId)"
+                [value]="entry.span"
+                (change)="changeLayoutSpan(entry.instanceId, $event)"
+              >
+                @for (span of spans; track span) {
+                  <option [value]="span">{{ span }}</option>
+                }
+              </select>
+              <button
+                type="button"
+                class="layout-row__remove"
+                [attr.aria-label]="'Rimuovi ' + layoutLabel(entry.widgetId)"
+                (click)="removeLayoutEntry(entry.instanceId)"
+              >
+                ×
+              </button>
+            </li>
+          }
+        </ol>
+      } @else {
+        <span class="settings-loading" role="status">In attesa del layout dal backend…</span>
+      }
+    </section>
+  }
+
+  @if (!theme.settings()) {
+    <span class="settings-loading" role="status">In attesa delle impostazioni dal backend…</span>
+  }
 </section>

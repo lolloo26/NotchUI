@@ -1,4 +1,11 @@
 import { DestroyRef, Injectable, NgZone, inject, signal } from '@angular/core';
+import {
+  AutomationsSettings,
+  SettingsDocument,
+  SettingsPatch,
+  isSettingsDocument,
+} from './settings-model';
+import { LayoutEntry, isLayoutState } from './layout-model';
 
 export type MediaStatus = 'playing' | 'paused' | 'stopped';
 export type MediaCommand = 'play_pause' | 'next' | 'prev';
@@ -86,6 +93,7 @@ interface ServerMessage {
   error?: string;
   message?: string;
   command?: string;
+  request_id?: string;
 }
 
 function isServerMessage(value: unknown): value is ServerMessage {
@@ -99,7 +107,8 @@ function isServerMessage(value: unknown): value is ServerMessage {
     (message['success'] === undefined || typeof message['success'] === 'boolean') &&
     (message['error'] === undefined || typeof message['error'] === 'string') &&
     (message['message'] === undefined || typeof message['message'] === 'string') &&
-    (message['command'] === undefined || typeof message['command'] === 'string')
+    (message['command'] === undefined || typeof message['command'] === 'string') &&
+    (message['request_id'] === undefined || typeof message['request_id'] === 'string')
   );
 }
 
@@ -232,6 +241,10 @@ export class IslandSocketService {
   private playbackTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectAttempts = 0;
   private destroyed = false;
+  private settingsRequestSequence = 0;
+  private layoutRequestSequence = 0;
+  private readonly pendingSettingsRequests = new Set<string>();
+  private readonly pendingLayoutRequests = new Set<string>();
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
   readonly lyrics = signal<LyricsState>(EMPTY_LYRICS);
@@ -239,6 +252,14 @@ export class IslandSocketService {
   readonly stats = signal<SystemStats | null>(null);
   readonly equalizer = signal<EqualizerState | null>(null);
   readonly equalizerError = signal<string | null>(null);
+  private readonly settingsState = signal<SettingsDocument | null>(null);
+  readonly settings = this.settingsState.asReadonly();
+  readonly settingsSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
+  readonly settingsError = signal<string | null>(null);
+  private readonly layoutState = signal<LayoutEntry[] | null>(null);
+  readonly layout = this.layoutState.asReadonly();
+  readonly layoutSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
+  readonly layoutError = signal<string | null>(null);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
 
@@ -267,6 +288,71 @@ export class IslandSocketService {
 
   sendEqualizerBands(bands_db: readonly number[]): boolean {
     return this.sendEqualizerMessage({ type: 'eq_set_bands', bands_db: [...bands_db] });
+  }
+
+  updateSettings(patch: SettingsPatch): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.settingsSyncStatus.set('error');
+      this.settingsError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+
+    const requestId = `settings-${Date.now()}-${++this.settingsRequestSequence}`;
+    this.pendingSettingsRequests.add(requestId);
+    this.settingsSyncStatus.set('saving');
+    this.settingsError.set(null);
+    const current = this.settingsState();
+    if (current !== null) {
+      this.settingsState.set(mergeSettingsPatch(current, patch));
+    }
+    try {
+      this.socket.send(JSON.stringify({ type: 'settings_patch', request_id: requestId, patch }));
+    } catch (error) {
+      this.pendingSettingsRequests.delete(requestId);
+      if (current !== null) {
+        this.settingsState.set(current);
+      }
+      this.settingsSyncStatus.set('error');
+      this.settingsError.set('Impossibile inviare le impostazioni al backend.');
+      console.error('Unable to send settings to the local media backend.', error);
+      return false;
+    }
+    return true;
+  }
+
+  updateLayout(layout: readonly LayoutEntry[]): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.layoutSyncStatus.set('error');
+      this.layoutError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+
+    const snapshot = layout.map((entry) => ({ ...entry }));
+    if (!isLayoutState(snapshot)) {
+      this.layoutSyncStatus.set('error');
+      this.layoutError.set('Il layout contiene voci non valide.');
+      return false;
+    }
+
+    const requestId = `layout-${Date.now()}-${++this.layoutRequestSequence}`;
+    const previous = this.layoutState();
+    this.pendingLayoutRequests.add(requestId);
+    this.layoutSyncStatus.set('saving');
+    this.layoutError.set(null);
+    this.layoutState.set(snapshot);
+    try {
+      this.socket.send(
+        JSON.stringify({ type: 'layout_update', request_id: requestId, layout: snapshot }),
+      );
+    } catch (error) {
+      this.pendingLayoutRequests.delete(requestId);
+      this.layoutState.set(previous);
+      this.layoutSyncStatus.set('error');
+      this.layoutError.set('Impossibile inviare il layout al backend.');
+      console.error('Unable to send widget layout to the local media backend.', error);
+      return false;
+    }
+    return true;
   }
 
   private sendEqualizerMessage(message: Record<string, unknown>): boolean {
@@ -310,6 +396,20 @@ export class IslandSocketService {
         this.socket = null;
       }
       this.zone.run(() => this.status.set('disconnected'));
+      if (this.pendingSettingsRequests.size > 0) {
+        this.pendingSettingsRequests.clear();
+        this.zone.run(() => {
+          this.settingsSyncStatus.set('error');
+          this.settingsError.set('Connessione interrotta prima del salvataggio.');
+        });
+      }
+      if (this.pendingLayoutRequests.size > 0) {
+        this.pendingLayoutRequests.clear();
+        this.zone.run(() => {
+          this.layoutSyncStatus.set('error');
+          this.layoutError.set('Connessione interrotta prima del salvataggio del layout.');
+        });
+      }
       this.scheduleReconnect();
     });
   }
@@ -324,7 +424,59 @@ export class IslandSocketService {
 
       const message = parsed;
       const data = message.data;
-      if (message.type === 'media_update' && isMediaState(data)) {
+      if (message.type === 'layout_state' || message.type === 'layout_changed') {
+        if (!isLayoutState(data)) {
+          console.error('Received an invalid widget layout from the local media backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.layoutState.set(data);
+          if (message.request_id) {
+            this.pendingLayoutRequests.delete(message.request_id);
+          }
+          this.layoutSyncStatus.set(
+            this.pendingLayoutRequests.size > 0 ? 'saving' : 'saved',
+          );
+          this.layoutError.set(null);
+        });
+      } else if (message.type === 'layout_error') {
+        this.zone.run(() => {
+          if (isLayoutState(data)) {
+            this.layoutState.set(data);
+          }
+          if (message.request_id) {
+            this.pendingLayoutRequests.delete(message.request_id);
+          }
+          this.layoutSyncStatus.set('error');
+          this.layoutError.set(message.message ?? 'Impossibile salvare il layout.');
+        });
+      } else if (message.type === 'settings_state' || message.type === 'settings_changed') {
+        if (!isSettingsDocument(data)) {
+          console.error('Received an invalid settings document from the local media backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.settingsState.set(data);
+          if (message.request_id) {
+            this.pendingSettingsRequests.delete(message.request_id);
+          }
+          this.settingsSyncStatus.set(
+            this.pendingSettingsRequests.size > 0 ? 'saving' : 'saved',
+          );
+          this.settingsError.set(null);
+        });
+      } else if (message.type === 'settings_error') {
+        this.zone.run(() => {
+          if (isSettingsDocument(data)) {
+            this.settingsState.set(data);
+          }
+          if (message.request_id) {
+            this.pendingSettingsRequests.delete(message.request_id);
+          }
+          this.settingsSyncStatus.set('error');
+          this.settingsError.set(message.message ?? 'Impossibile salvare le impostazioni.');
+        });
+      } else if (message.type === 'media_update' && isMediaState(data)) {
         this.zone.run(() => {
           this.media.set(data);
           this.syncPlaybackTimer(data);
@@ -413,4 +565,35 @@ export class IslandSocketService {
       this.playbackTimer = null;
     }
   }
+}
+
+function mergeSettingsPatch(
+  current: SettingsDocument,
+  patch: SettingsPatch,
+): SettingsDocument {
+  const automations: AutomationsSettings = {
+    preMeetingPause: {
+      ...current.automations.preMeetingPause,
+      ...patch.automations?.preMeetingPause,
+    },
+    aiLimitWarning: {
+      ...current.automations.aiLimitWarning,
+      ...patch.automations?.aiLimitWarning,
+    },
+    revenueMilestone: {
+      ...current.automations.revenueMilestone,
+      ...patch.automations?.revenueMilestone,
+    },
+    renewalReminder: {
+      ...current.automations.renewalReminder,
+      ...patch.automations?.renewalReminder,
+    },
+  };
+  return {
+    ...current,
+    ...patch,
+    automations,
+    providers: { ...current.providers, ...patch.providers },
+    prayer: { ...current.prayer, ...patch.prayer },
+  };
 }

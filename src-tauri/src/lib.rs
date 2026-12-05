@@ -21,6 +21,34 @@ use tauri_plugin_shell::{ShellExt, process::CommandEvent};
 #[derive(Default)]
 struct BackendProcess(Mutex<Option<CommandChild>>);
 
+#[derive(Clone, Copy)]
+enum DockEdge {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy)]
+struct DockPlacement {
+    edge: DockEdge,
+    dock_width: f64,
+    dock_height: f64,
+}
+
+impl Default for DockPlacement {
+    fn default() -> Self {
+        Self {
+            edge: DockEdge::Top,
+            dock_width: 200.0,
+            dock_height: 34.0,
+        }
+    }
+}
+
+#[derive(Default)]
+struct OverlayPlacement(Mutex<DockPlacement>);
+
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
     Foundation::POINT,
@@ -51,6 +79,129 @@ impl Hitbox {
 struct IslandPosition {
     x: i32,
     y: i32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IslandMonitor {
+    id: String,
+    name: Option<String>,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    scale_factor: f64,
+}
+
+#[tauri::command]
+fn get_island_monitors(window: WebviewWindow) -> Result<Vec<IslandMonitor>, String> {
+    let monitors = window
+        .available_monitors()
+        .map_err(|error| error.to_string())?;
+    Ok(monitors
+        .into_iter()
+        .map(|monitor| {
+            let position = monitor.position();
+            let size = monitor.size();
+            IslandMonitor {
+                id: format!("{}:{}", position.x, position.y),
+                name: monitor.name().cloned(),
+                x: position.x,
+                y: position.y,
+                width: size.width,
+                height: size.height,
+                scale_factor: monitor.scale_factor(),
+            }
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn set_island_layout(
+    window: WebviewWindow,
+    placement: tauri::State<'_, Arc<OverlayPlacement>>,
+    position: String,
+    monitor: Option<String>,
+    offset: f64,
+    dock_height: f64,
+    dock_width: f64,
+) -> Result<IslandPosition, String> {
+    if !offset.is_finite()
+        || !(0.0..=48.0).contains(&offset)
+        || !dock_height.is_finite()
+        || !(34.0..=58.0).contains(&dock_height)
+        || !dock_width.is_finite()
+        || !(60.0..=400.0).contains(&dock_width)
+    {
+        return Err("Dock position or dimensions are outside the supported range.".to_string());
+    }
+
+    let edge = match position.as_str() {
+        "top" => DockEdge::Top,
+        "bottom" => DockEdge::Bottom,
+        "left" => DockEdge::Left,
+        "right" => DockEdge::Right,
+        _ => return Err("Unknown dock position.".to_string()),
+    };
+    let monitors = window
+        .available_monitors()
+        .map_err(|error| error.to_string())?;
+    let selected_monitor = if let Some(monitor_id) = monitor {
+        monitors
+            .into_iter()
+            .find(|candidate| {
+                let position = candidate.position();
+                format!("{}:{}", position.x, position.y) == monitor_id
+            })
+            .ok_or_else(|| "The selected monitor is no longer available.".to_string())?
+    } else {
+        window
+            .primary_monitor()
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "Primary monitor was not found.".to_string())?
+    };
+
+    let window_size = window.outer_size().map_err(|error| error.to_string())?;
+    let monitor_position = selected_monitor.position();
+    let monitor_size = selected_monitor.size();
+    let scale_factor = selected_monitor.scale_factor();
+    let offset = (offset * scale_factor).round() as i64;
+    let window_width = i64::from(window_size.width);
+    let window_height = i64::from(window_size.height);
+    let monitor_width = i64::from(monitor_size.width);
+    let monitor_height = i64::from(monitor_size.height);
+    let (x, y) = match edge {
+        DockEdge::Top => (
+            i64::from(monitor_position.x) + (monitor_width - window_width) / 2,
+            i64::from(monitor_position.y) + offset,
+        ),
+        DockEdge::Bottom => (
+            i64::from(monitor_position.x) + (monitor_width - window_width) / 2,
+            i64::from(monitor_position.y) + monitor_height - window_height - offset,
+        ),
+        DockEdge::Left => (
+            i64::from(monitor_position.x) + offset,
+            i64::from(monitor_position.y) + (monitor_height - window_height) / 2,
+        ),
+        DockEdge::Right => (
+            i64::from(monitor_position.x) + monitor_width - window_width - offset,
+            i64::from(monitor_position.y) + (monitor_height - window_height) / 2,
+        ),
+    };
+    let x = i32::try_from(x).map_err(|error| error.to_string())?;
+    let y = i32::try_from(y).map_err(|error| error.to_string())?;
+    window
+        .set_position(tauri::PhysicalPosition::new(x, y))
+        .map_err(|error| error.to_string())?;
+    *placement
+        .0
+        .lock()
+        .map_err(|error| error.to_string())? = DockPlacement {
+        edge,
+        dock_width,
+        dock_height,
+    };
+    read_island_position(&window)
 }
 
 #[tauri::command]
@@ -130,6 +281,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(Arc::new(AtomicBool::new(false)))
         .manage(BackendProcess::default())
+        .manage(Arc::new(OverlayPlacement::default()))
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -137,6 +289,8 @@ pub fn run() {
         ))
         .invoke_handler(tauri::generate_handler![
             get_island_position,
+            get_island_monitors,
+            set_island_layout,
             set_island_position,
             reset_island_position,
             set_island_dragging
@@ -326,6 +480,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     }
 
     let dragging = app.state::<Arc<AtomicBool>>().inner().clone();
+    let placement = app.state::<Arc<OverlayPlacement>>().inner().clone();
     let window_for_thread = window.clone();
     let app_handle = app.handle().clone();
 
@@ -360,12 +515,43 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                 Ok((position, size, scale_factor)) => {
                     let window_width = size.width as i32;
                     let window_height = size.height as i32;
-                    let pill_width = (200.0 * scale_factor).round() as i32;
+                    let dock = match placement.0.lock() {
+                        Ok(dock) => *dock,
+                        Err(error) => {
+                            log::error!("Unable to read dock placement: {error}");
+                            thread::sleep(Duration::from_millis(30));
+                            continue;
+                        }
+                    };
+                    let closed_width = (match dock.edge {
+                        DockEdge::Left | DockEdge::Right => dock.dock_height,
+                        DockEdge::Top | DockEdge::Bottom => dock.dock_width,
+                    } * scale_factor)
+                        .round() as i32;
+                    let closed_height = (match dock.edge {
+                        DockEdge::Left | DockEdge::Right => dock.dock_width,
+                        DockEdge::Top | DockEdge::Bottom => dock.dock_height,
+                    } * scale_factor)
+                        .round() as i32;
+                    let closed_left = match dock.edge {
+                        DockEdge::Left => position.x,
+                        DockEdge::Right => position.x + window_width - closed_width,
+                        DockEdge::Top | DockEdge::Bottom => {
+                            position.x + (window_width - closed_width) / 2
+                        }
+                    };
+                    let closed_top = match dock.edge {
+                        DockEdge::Top => position.y,
+                        DockEdge::Bottom => position.y + window_height - closed_height,
+                        DockEdge::Left | DockEdge::Right => {
+                            position.y + (window_height - closed_height) / 2
+                        }
+                    };
                     let closed_hitbox = Hitbox {
-                        left: position.x + (window_width - pill_width) / 2,
-                        top: position.y + (8.0 * scale_factor).round() as i32,
-                        right: position.x + (window_width + pill_width) / 2,
-                        bottom: position.y + (42.0 * scale_factor).round() as i32,
+                        left: closed_left,
+                        top: closed_top,
+                        right: closed_left + closed_width,
+                        bottom: closed_top + closed_height,
                     };
                     let expanded_hitbox = Hitbox {
                         left: position.x,

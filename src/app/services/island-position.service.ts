@@ -9,6 +9,16 @@ interface IslandPosition {
   y: number;
 }
 
+export interface IslandMonitor {
+  id: string;
+  name: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scaleFactor: number;
+}
+
 const POSITION_STORAGE_KEY = 'notchui.islandPosition';
 const LOCK_STORAGE_KEY = 'notchui.positionLocked';
 
@@ -65,6 +75,7 @@ export class IslandPositionService {
   readonly position = this.positionState.asReadonly();
   readonly locked = this.lockState.asReadonly();
   readonly error = signal<string | null>(null);
+  readonly monitors = signal<IslandMonitor[]>([]);
   readonly supported = isTauri();
 
   private readonly onDragEnd = (): void => {
@@ -94,6 +105,12 @@ export class IslandPositionService {
     this.initialized = true;
 
     const currentWindow = getCurrentWindow();
+    try {
+      this.monitors.set(await invoke<IslandMonitor[]>('get_island_monitors'));
+    } catch (error) {
+      this.reportError('Non riesco a rilevare i monitor disponibili.', error);
+    }
+
     try {
       this.unlistenMoved = await currentWindow.onMoved(({ payload }) => {
         this.zone.run(() => this.positionState.set(payload));
@@ -151,6 +168,32 @@ export class IslandPositionService {
       this.savePosition(position);
     } catch (error) {
       this.reportError("Non riesco a riportare l'isola al centro in alto.", error);
+    }
+  }
+
+  async applyDockPlacement(
+    position: 'bottom' | 'top' | 'left' | 'right',
+    monitor: string | null,
+    offset: number,
+    dockHeight: number,
+    dockWidth: number,
+  ): Promise<boolean> {
+    if (!this.supported) {
+      return true;
+    }
+    try {
+      const currentPosition = await invoke<IslandPosition>('set_island_layout', {
+        position,
+        monitor,
+        offset,
+        dockHeight,
+        dockWidth,
+      });
+      this.savePosition(currentPosition);
+      return true;
+    } catch (error) {
+      this.reportError("Non riesco ad applicare la posizione dell'isola.", error);
+      return false;
     }
   }
 

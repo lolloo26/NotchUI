@@ -27,7 +27,12 @@ multimediale viene inviato su `/ws` quando cambia.
 
 La finestra nativa resta fissa a 600 × 320 punti logici; il rilevamento del puntatore
 usa coordinate fisiche del monitor per gestire correttamente il ridimensionamento DPI.
-Mensola e Appunti sono attualmente segnaposto. Il controllo Musica legge la
+La Mensola permette di aggiungere file con il pulsante `+` o trascinandoli
+sull'overlay e salva i soli percorsi in `%LOCALAPPDATA%\NotchUI\shelf.json`:
+i file originali non vengono copiati o modificati.
+Gli elementi possono essere aperti, mostrati nella loro cartella o rimossi; quelli
+spostati, rinominati o eliminati vengono indicati come non disponibili. Appunti resta
+un segnaposto. Il controllo Musica legge la
 sessione SMTC attiva di Windows e supporta play/pausa, brano precedente e
 successivo. La scheda PC Stats mostra CPU e memoria RAM e, quando disponibile,
 utilizzo, temperatura e VRAM della GPU NVIDIA. Il tab Musica include un

@@ -1,7 +1,9 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Component, DestroyRef, NgZone, OnInit, computed, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
+import { FileShelf } from './file-shelf/file-shelf';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
@@ -12,7 +14,7 @@ import { ThemeSettingsService } from './services/theme-settings.service';
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
 
 @Component({
-  imports: [AppearanceSettings, Equalizer, MediaPlayer, PcStats],
+  imports: [AppearanceSettings, Equalizer, FileShelf, MediaPlayer, PcStats],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -80,6 +82,32 @@ export class App implements OnInit {
     })
       .then((unlisten) => this.destroyRef.onDestroy(unlisten))
       .catch((error: unknown) => console.error('Unable to listen for island-state events.', error));
+
+    void getCurrentWindow()
+      .onDragDropEvent(({ payload }) => {
+        this.zone.run(() => {
+          switch (payload.type) {
+            case 'enter':
+              this.activeTab.set('shelf');
+              this.socket.setShelfDragActive(true);
+              this.socket.refreshShelf();
+              break;
+            case 'over':
+              this.socket.setShelfDragActive(true);
+              break;
+            case 'drop':
+              this.activeTab.set('shelf');
+              this.socket.setShelfDragActive(false);
+              this.socket.addShelfFiles(payload.paths);
+              break;
+            case 'leave':
+              this.socket.setShelfDragActive(false);
+              break;
+          }
+        });
+      })
+      .then((unlisten) => this.destroyRef.onDestroy(unlisten))
+      .catch((error: unknown) => console.error('Unable to listen for file drops.', error));
   }
 
   ngOnInit(): void {
@@ -88,6 +116,9 @@ export class App implements OnInit {
 
   protected selectTab(tab: TabId): void {
     this.activeTab.set(tab);
+    if (tab === 'shelf') {
+      this.socket.refreshShelf();
+    }
   }
 
   protected hideEqualizer(): void {

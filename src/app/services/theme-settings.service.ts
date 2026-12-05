@@ -521,6 +521,7 @@ export class ThemeSettingsService {
 
     if (settings !== null) {
       this.position.setHideOnFullscreen(settings.hideOnFullscreen);
+      this.position.setHideOnMaximized(settings.hideOnMaximized);
       const placementKey = [
         settings.position,
         settings.monitor ?? '',

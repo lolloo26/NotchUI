@@ -1,4 +1,5 @@
 use std::{
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -7,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{
     Emitter, Manager, WebviewWindow,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -52,6 +53,9 @@ struct OverlayPlacement(Mutex<DockPlacement>);
 #[derive(Default)]
 struct HideOnFullscreen(Arc<AtomicBool>);
 
+#[derive(Default)]
+struct HideOnMaximized(Arc<AtomicBool>);
+
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::{
     Foundation::{POINT, RECT},
@@ -60,8 +64,8 @@ use windows_sys::Win32::{
     UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON},
     UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetCursorPos, GetForegroundWindow, GetShellWindow, GetWindowLongPtrW,
-        GetWindowRect, GetWindowThreadProcessId, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_TOOLWINDOW,
+        GetWindowRect, GetWindowThreadProcessId, IsZoomed, SWP_FRAMECHANGED, SWP_NOMOVE,
+        SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WS_EX_TOOLWINDOW,
     },
 };
 
@@ -97,6 +101,57 @@ struct IslandMonitor {
     width: u32,
     height: u32,
     scale_factor: f64,
+}
+
+#[derive(Deserialize)]
+struct ShelfPathEntry {
+    path: String,
+}
+
+#[tauri::command]
+fn open_shelf_file(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let requested_path = PathBuf::from(&path);
+    if !requested_path.is_absolute() || !requested_path.is_file() {
+        return Err("The shelf item is not a file.".to_string());
+    }
+
+    let shelf_json =
+        std::fs::read_to_string(shelf_state_path(&app)?).map_err(|error| error.to_string())?;
+    let shelf_items: Vec<ShelfPathEntry> =
+        serde_json::from_str(&shelf_json).map_err(|error| error.to_string())?;
+    let is_in_shelf = shelf_items.iter().any(|item| item.path == path);
+    if !is_in_shelf {
+        return Err("The requested file is not in the shelf.".to_string());
+    }
+
+    tauri_plugin_opener::open_path(requested_path, None::<&str>).map_err(|error| error.to_string())
+}
+
+fn shelf_state_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(target_os = "windows")]
+    let config_dir = match std::env::var_os("LOCALAPPDATA") {
+        Some(path) => PathBuf::from(path).join("NotchUI"),
+        None => app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join("AppData")
+            .join("Local")
+            .join("NotchUI"),
+    };
+
+    #[cfg(not(target_os = "windows"))]
+    let config_dir = match std::env::var_os("XDG_CONFIG_HOME") {
+        Some(path) => PathBuf::from(path).join("NotchUI"),
+        None => app
+            .path()
+            .home_dir()
+            .map_err(|error| error.to_string())?
+            .join(".config")
+            .join("NotchUI"),
+    };
+
+    Ok(config_dir.join("shelf.json"))
 }
 
 #[tauri::command]
@@ -264,6 +319,11 @@ fn set_hide_on_fullscreen(state: tauri::State<'_, HideOnFullscreen>, enabled: bo
     state.0.store(enabled, Ordering::Release);
 }
 
+#[tauri::command]
+fn set_hide_on_maximized(state: tauri::State<'_, HideOnMaximized>, enabled: bool) {
+    state.0.store(enabled, Ordering::Release);
+}
+
 fn read_island_position(window: &WebviewWindow) -> Result<IslandPosition, String> {
     let position = window.outer_position().map_err(|error| error.to_string())?;
     Ok(IslandPosition {
@@ -294,19 +354,24 @@ pub fn run() {
         .manage(BackendProcess::default())
         .manage(Arc::new(OverlayPlacement::default()))
         .manage(HideOnFullscreen::default())
+        .manage(HideOnMaximized::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            open_shelf_file,
             get_island_position,
             get_island_monitors,
             set_island_layout,
             set_island_position,
             reset_island_position,
             set_island_dragging,
-            set_hide_on_fullscreen
+            set_hide_on_fullscreen,
+            set_hide_on_maximized
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -495,6 +560,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     let dragging = app.state::<Arc<AtomicBool>>().inner().clone();
     let placement = app.state::<Arc<OverlayPlacement>>().inner().clone();
     let hide_on_fullscreen = app.state::<HideOnFullscreen>().0.clone();
+    let hide_on_maximized = app.state::<HideOnMaximized>().0.clone();
     let own_process_id = unsafe { GetCurrentProcessId() };
     let window_for_thread = window.clone();
     let app_handle = app.handle().clone();
@@ -503,11 +569,13 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     thread::spawn(move || {
         let mut expanded = false;
-        let mut hidden_for_fullscreen = false;
+        let mut hidden_for_foreground_window = false;
         loop {
-            let fullscreen = hide_on_fullscreen.load(Ordering::Acquire)
-                && is_other_app_fullscreen(own_process_id);
-            if fullscreen {
+            let should_hide = (hide_on_fullscreen.load(Ordering::Acquire)
+                && is_other_app_fullscreen(own_process_id))
+                || (hide_on_maximized.load(Ordering::Acquire)
+                    && is_other_app_maximized(own_process_id));
+            if should_hide {
                 match window_for_thread.is_visible() {
                     Ok(true) => {
                         if let Err(error) = window_for_thread.set_ignore_cursor_events(true) {
@@ -515,7 +583,7 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         }
                         match window_for_thread.hide() {
                             Ok(()) => {
-                                hidden_for_fullscreen = true;
+                                hidden_for_foreground_window = true;
                                 if expanded {
                                     expanded = false;
                                     if let Err(error) = app_handle.emit("island-state", false) {
@@ -524,7 +592,9 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                                 }
                             }
                             Err(error) => {
-                                log::error!("Unable to hide the island during fullscreen: {error}");
+                                log::error!(
+                                    "Unable to hide the island for the foreground window: {error}"
+                                );
                                 thread::sleep(Duration::from_millis(250));
                             }
                         }
@@ -538,22 +608,24 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                 continue;
             }
 
-            if hidden_for_fullscreen {
+            if hidden_for_foreground_window {
                 if let Err(error) = window_for_thread.set_ignore_cursor_events(true) {
                     log::error!("Unable to restore overlay input handling: {error}");
                 }
                 match window_for_thread.show() {
-                    Ok(()) => hidden_for_fullscreen = false,
+                    Ok(()) => hidden_for_foreground_window = false,
                     Err(error) => {
-                        log::error!("Unable to restore the island after fullscreen: {error}");
+                        log::error!(
+                            "Unable to restore the island after the foreground window changed: {error}"
+                        );
                         thread::sleep(Duration::from_millis(250));
                         continue;
                     }
                 }
             }
 
+            let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
             if dragging.load(Ordering::Acquire) {
-                let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
                 if left_button_down {
                     thread::sleep(Duration::from_millis(30));
                     continue;
@@ -624,7 +696,8 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                     };
                     let mut cursor = POINT { x: 0, y: 0 };
                     if unsafe { GetCursorPos(&mut cursor) } != 0 {
-                        let inside = if expanded {
+                        // A drag can enter outside the compact dock hitbox.
+                        let inside = if expanded || left_button_down {
                             expanded_hitbox.contains(cursor)
                         } else {
                             closed_hitbox.contains(cursor)
@@ -698,5 +771,24 @@ fn is_other_app_fullscreen(own_process_id: u32) -> bool {
             && window_rect.top.abs_diff(monitor_rect.top) <= tolerance
             && window_rect.right.abs_diff(monitor_rect.right) <= tolerance
             && window_rect.bottom.abs_diff(monitor_rect.bottom) <= tolerance
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn is_other_app_maximized(own_process_id: u32) -> bool {
+    unsafe {
+        let foreground = GetForegroundWindow();
+        if foreground.is_null() || foreground == GetShellWindow() {
+            return false;
+        }
+
+        let mut process_id = 0;
+        if GetWindowThreadProcessId(foreground, &mut process_id) == 0
+            || process_id == own_process_id
+        {
+            return false;
+        }
+
+        IsZoomed(foreground) != 0
     }
 }

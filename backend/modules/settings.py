@@ -159,6 +159,7 @@ class SettingsDocument(StrictDocument):
     monitorPinned: bool = False
     taskbarMode: Literal["native", "auto_hide", "completely_hidden"] = "completely_hidden"
     hideOnFullscreen: bool = True
+    hideOnMaximized: bool = False
     fullscreenDwellReveal: bool = False
     autoHideDock: bool = True
     dockAllMonitors: bool = True

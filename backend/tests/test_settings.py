@@ -24,6 +24,7 @@ class SettingsControllerTests(unittest.TestCase):
 
         self.assertEqual(state["schema"], 8)
         self.assertTrue(state["hideOnFullscreen"])
+        self.assertFalse(state["hideOnMaximized"])
         self.assertEqual(state["theme"], "beige")
         self.assertEqual(state["size"], "medium")
         self.assertEqual(state["ecoMode"], low_end_pc())
@@ -58,6 +59,12 @@ class SettingsControllerTests(unittest.TestCase):
 
         self.assertFalse(state["hideOnFullscreen"])
         self.assertFalse(SettingsController(self.state_path).state["hideOnFullscreen"])
+
+    def test_hide_on_maximized_setting_is_persisted(self) -> None:
+        state = self.settings.update({"hideOnMaximized": True})
+
+        self.assertTrue(state["hideOnMaximized"])
+        self.assertTrue(SettingsController(self.state_path).state["hideOnMaximized"])
 
     def test_invalid_patch_does_not_change_or_persist_state(self) -> None:
         with self.assertRaises(ValidationError):

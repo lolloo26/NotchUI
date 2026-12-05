@@ -124,7 +124,8 @@ export class AppearanceSettings {
       | 'glassBulge'
       | 'autoHideDock'
       | 'dockAllMonitors'
-      | 'hideOnFullscreen',
+      | 'hideOnFullscreen'
+      | 'hideOnMaximized',
     event: Event,
   ): void {
     const input = event.target;
@@ -157,6 +158,9 @@ export class AppearanceSettings {
         break;
       case 'hideOnFullscreen':
         this.theme.update({ hideOnFullscreen: input.checked });
+        break;
+      case 'hideOnMaximized':
+        this.theme.update({ hideOnMaximized: input.checked });
         break;
     }
   }

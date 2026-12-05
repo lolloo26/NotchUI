@@ -15,6 +15,7 @@ from modules.equalizer import EqualizerController
 from modules.layout import LayoutController
 from modules.lyrics import LyricsController, empty_lyrics
 from modules.media import MediaController
+from modules.shelf import DropShelfController
 from modules.settings import SettingsController
 from modules.stats import StatsCollector, run_stats_updates
 
@@ -37,6 +38,7 @@ lyrics = LyricsController()
 stats_collector = StatsCollector()
 settings_controller = SettingsController()
 layout_controller = LayoutController()
+shelf_controller = DropShelfController()
 clients: set[WebSocket] = set()
 
 
@@ -199,6 +201,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
         {"type": "settings_state", "data": settings_controller.state}
     )
     await websocket.send_json({"type": "layout_state", "data": layout_controller.state})
+    await websocket.send_json({"type": "shelf_state", "data": shelf_controller.state})
 
     try:
         while True:
@@ -217,6 +220,56 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 continue
 
             message_type = message.get("type")
+            if message_type == "shelf_get":
+                await websocket.send_json(
+                    {"type": "shelf_state", "data": shelf_controller.state}
+                )
+                continue
+
+            if message_type in {"shelf_add", "shelf_remove", "shelf_clear"}:
+                request_id = message.get("request_id")
+                if not isinstance(request_id, str):
+                    request_id = None
+                try:
+                    rejected = 0
+                    if message_type == "shelf_add":
+                        state, rejected = shelf_controller.add(message.get("paths"))
+                    elif message_type == "shelf_remove":
+                        state = shelf_controller.remove(message.get("id"))
+                    else:
+                        state = shelf_controller.clear()
+                except ValueError as error:
+                    await websocket.send_json(
+                        {
+                            "type": "shelf_error",
+                            "request_id": request_id,
+                            "message": str(error),
+                            "data": shelf_controller.state,
+                        }
+                    )
+                except OSError:
+                    logger.exception("Unable to persist the file shelf.")
+                    await websocket.send_json(
+                        {
+                            "type": "shelf_error",
+                            "request_id": request_id,
+                            "message": "Unable to save the file shelf locally.",
+                            "data": shelf_controller.state,
+                        }
+                    )
+                else:
+                    update: dict[str, Any] = {
+                        "type": "shelf_changed",
+                        "request_id": request_id,
+                        "data": state,
+                    }
+                    if rejected:
+                        update["message"] = (
+                            f"{rejected} file non validi o non disponibili non sono stati aggiunti."
+                        )
+                    await broadcast_message(update)
+                continue
+
             if message_type == "layout_update":
                 request_id = message.get("request_id")
                 if not isinstance(request_id, str):

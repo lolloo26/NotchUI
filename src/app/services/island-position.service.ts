@@ -71,6 +71,9 @@ export class IslandPositionService {
   private hideOnFullscreenApplied?: boolean;
   private hideOnFullscreenRequested?: boolean;
   private hideOnFullscreenRequestSequence = 0;
+  private hideOnMaximizedApplied?: boolean;
+  private hideOnMaximizedRequested?: boolean;
+  private hideOnMaximizedRequestSequence = 0;
   private initialized = false;
   private dragging = false;
   private pointerReleased = false;
@@ -198,6 +201,37 @@ export class IslandPositionService {
         if (requestSequence === this.hideOnFullscreenRequestSequence) {
           this.hideOnFullscreenRequested = undefined;
           this.reportError('Non riesco ad applicare il comportamento a schermo intero.', error);
+        }
+      });
+  }
+
+  setHideOnMaximized(enabled: boolean): void {
+    if (!this.supported) {
+      return;
+    }
+    if (this.hideOnMaximizedRequested === enabled) {
+      return;
+    }
+    if (this.hideOnMaximizedRequested === undefined && this.hideOnMaximizedApplied === enabled) {
+      return;
+    }
+
+    const requestSequence = ++this.hideOnMaximizedRequestSequence;
+    this.hideOnMaximizedRequested = enabled;
+    void invoke<void>('set_hide_on_maximized', { enabled })
+      .then(() => {
+        if (requestSequence === this.hideOnMaximizedRequestSequence) {
+          this.hideOnMaximizedApplied = enabled;
+          this.hideOnMaximizedRequested = undefined;
+        }
+      })
+      .catch((error: unknown) => {
+        if (requestSequence === this.hideOnMaximizedRequestSequence) {
+          this.hideOnMaximizedRequested = undefined;
+          this.reportError(
+            'Non riesco ad applicare il comportamento per le finestre massimizzate.',
+            error,
+          );
         }
       });
   }

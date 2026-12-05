@@ -1,0 +1,117 @@
+<section
+  class="file-shelf"
+  [class.file-shelf--dragging]="socket.shelfDragActive()"
+  aria-label="Mensola file"
+>
+  <header class="file-shelf__header">
+    <div>
+      <strong>Mensola</strong>
+      <span>
+        @switch (socket.shelfSyncStatus()) {
+          @case ('loading') {
+            Caricamento…
+          }
+          @case ('saving') {
+            Salvataggio…
+          }
+          @case ('error') {
+            Non sincronizzata
+          }
+          @default {
+            {{ socket.shelf()?.length ?? 0 }} file
+          }
+        }
+      </span>
+    </div>
+    <div class="file-shelf__header-actions">
+      <button
+        class="file-shelf__add"
+        type="button"
+        title="Aggiungi file"
+        aria-label="Aggiungi file alla mensola"
+        [disabled]="socket.shelfSyncStatus() === 'saving'"
+        (click)="addFile()"
+      >
+        +
+      </button>
+      <button
+        class="file-shelf__clear"
+        type="button"
+        [disabled]="!socket.shelf()?.length || socket.shelfSyncStatus() === 'saving'"
+        (click)="clearShelf()"
+      >
+        Svuota
+      </button>
+    </div>
+  </header>
+
+  @if (socket.shelfError(); as error) {
+    <p class="file-shelf__message" role="status">{{ error }}</p>
+  }
+  @if (actionError(); as error) {
+    <p class="file-shelf__error" role="alert">{{ error }}</p>
+  }
+
+  <div
+    class="file-shelf__drop-zone"
+    [class.file-shelf__drop-zone--active]="socket.shelfDragActive()"
+  >
+    @if (socket.shelfDragActive()) {
+      <span class="file-shelf__drop-hint">Rilascia per aggiungere i file alla mensola</span>
+    }
+    @if (socket.shelf()?.length) {
+      <ul class="file-shelf__list">
+        @for (item of socket.shelf(); track item.id) {
+          <li class="file-shelf__item" [class.file-shelf__item--missing]="!item.available">
+            <div class="file-shelf__item-copy">
+              <div class="file-shelf__item-title">
+                <strong [title]="item.name">{{ item.name }}</strong>
+                <span class="file-shelf__type">{{ item.type.toUpperCase() }}</span>
+              </div>
+              @if (item.available) {
+                <span [title]="item.path">{{ item.path }}</span>
+              } @else {
+                <span
+                  >File non trovato: potrebbe essere stato spostato, rinominato o eliminato.</span
+                >
+              }
+            </div>
+            <div class="file-shelf__actions">
+              <button
+                type="button"
+                [disabled]="!item.available"
+                [attr.aria-label]="'Apri ' + item.name"
+                (click)="openFile(item)"
+              >
+                Apri
+              </button>
+              <button
+                type="button"
+                [disabled]="!item.available"
+                [attr.aria-label]="'Mostra la posizione di ' + item.name"
+                (click)="revealFile(item)"
+              >
+                Posizione
+              </button>
+              <button
+                type="button"
+                [attr.aria-label]="'Rimuovi ' + item.name + ' dalla mensola'"
+                (click)="removeFile(item)"
+              >
+                Rimuovi
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <div class="file-shelf__empty">
+        <span class="empty-state__icon" aria-hidden="true">▤</span>
+        <strong>{{
+          socket.shelfDragActive() ? 'Rilascia i file qui' : 'Aggiungi un file con +'
+        }}</strong>
+        <span>Resta una scorciatoia: i file originali non vengono copiati né modificati.</span>
+      </div>
+    }
+  </div>
+</section>

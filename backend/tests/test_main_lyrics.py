@@ -49,6 +49,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
             patch.object(main, "equalizer", MagicMock(state={"preset": "Flat"})),
             patch.object(main, "settings_controller", MagicMock(state={"schema": 8})),
             patch.object(main, "layout_controller", MagicMock(state=[])),
+            patch.object(main, "shelf_controller", MagicMock(state=[])),
             patch.object(main, "clients", set()),
         ):
             await main.websocket_endpoint(websocket)
@@ -61,6 +62,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
                 "equalizer_state",
                 "settings_state",
                 "layout_state",
+                "shelf_state",
             ],
         )
         self.assertEqual(websocket.messages[1]["data"], current_lyrics)
@@ -88,6 +90,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(main, "equalizer", MagicMock(state={"preset": "Flat"})),
                 patch.object(main, "settings_controller", settings_controller),
                 patch.object(main, "layout_controller", MagicMock(state=[])),
+                patch.object(main, "shelf_controller", MagicMock(state=[])),
                 patch.object(main, "clients", {websocket}),
             ):
                 await main.websocket_endpoint(websocket)
@@ -130,6 +133,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(main, "equalizer", MagicMock(state={"preset": "Flat"})),
                 patch.object(main, "settings_controller", MagicMock(state={"schema": 8})),
                 patch.object(main, "layout_controller", layout_controller),
+                patch.object(main, "shelf_controller", MagicMock(state=[])),
                 patch.object(main, "clients", {websocket}),
             ):
                 await main.websocket_endpoint(websocket)

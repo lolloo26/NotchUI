@@ -263,6 +263,18 @@
           (change)="setBoolean('hideOnFullscreen', $event)"
         />
       </label>
+      <label class="toggle-setting fullscreen-toggle" for="hide-on-maximized">
+        <span>
+          <strong>Nascondi il notch con finestre massimizzate</strong>
+          <small>Nasconde il notch quando un'altra finestra è massimizzata.</small>
+        </span>
+        <input
+          id="hide-on-maximized"
+          type="checkbox"
+          [checked]="theme.settings()?.hideOnMaximized ?? false"
+          (change)="setBoolean('hideOnMaximized', $event)"
+        />
+      </label>
     </section>
   </div>
   } @else {

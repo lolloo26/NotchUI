@@ -79,6 +79,14 @@ export interface LyricsLine {
   text: string;
 }
 
+export interface ShelfItem {
+  id: string;
+  path: string;
+  name: string;
+  type: string;
+  available: boolean;
+}
+
 export interface LyricsState {
   track_name: string;
   artist_name: string;
@@ -232,6 +240,28 @@ function isEqualizerState(value: unknown): value is EqualizerState {
   );
 }
 
+function isShelfItem(value: unknown): value is ShelfItem {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item['id'] === 'string' &&
+    typeof item['path'] === 'string' &&
+    typeof item['name'] === 'string' &&
+    typeof item['type'] === 'string' &&
+    typeof item['available'] === 'boolean'
+  );
+}
+
+function isShelfState(value: unknown): value is ShelfItem[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 100 &&
+    value.every(isShelfItem)
+  );
+}
+
 @Injectable({ providedIn: 'root' })
 export class IslandSocketService {
   private readonly zone = inject(NgZone);
@@ -243,8 +273,11 @@ export class IslandSocketService {
   private destroyed = false;
   private settingsRequestSequence = 0;
   private layoutRequestSequence = 0;
+  private shelfRequestSequence = 0;
   private readonly pendingSettingsRequests = new Set<string>();
   private readonly pendingLayoutRequests = new Set<string>();
+  private readonly pendingShelfRequests = new Set<string>();
+  private readonly pendingShelfDrops: string[][] = [];
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
   readonly lyrics = signal<LyricsState>(EMPTY_LYRICS);
@@ -260,6 +293,10 @@ export class IslandSocketService {
   readonly layout = this.layoutState.asReadonly();
   readonly layoutSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
   readonly layoutError = signal<string | null>(null);
+  readonly shelf = signal<ShelfItem[] | null>(null);
+  readonly shelfSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
+  readonly shelfError = signal<string | null>(null);
+  readonly shelfDragActive = signal(false);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
 
@@ -320,6 +357,30 @@ export class IslandSocketService {
     return true;
   }
 
+  private queueShelfDrop(paths: string[]): void {
+    if (paths.length === 0) {
+      this.shelfSyncStatus.set('error');
+      this.shelfError.set('Il rilascio non contiene file.');
+      return;
+    }
+    this.pendingShelfDrops.push(paths);
+    this.shelfSyncStatus.set('saving');
+    this.shelfError.set('File in attesa della connessione al backend.');
+  }
+
+  private flushPendingShelfDrops(): void {
+    while (
+      this.pendingShelfDrops.length > 0 &&
+      this.socket?.readyState === WebSocket.OPEN
+    ) {
+      const paths = this.pendingShelfDrops[0];
+      if (!paths || !this.updateShelf({ type: 'shelf_add', paths })) {
+        return;
+      }
+      this.pendingShelfDrops.shift();
+    }
+  }
+
   updateLayout(layout: readonly LayoutEntry[]): boolean {
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.layoutSyncStatus.set('error');
@@ -355,6 +416,76 @@ export class IslandSocketService {
     return true;
   }
 
+  setShelfDragActive(active: boolean): void {
+    this.shelfDragActive.set(active);
+  }
+
+  refreshShelf(): void {
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      try {
+        this.socket.send(JSON.stringify({ type: 'shelf_get' }));
+      } catch (error) {
+        this.shelfSyncStatus.set('error');
+        this.shelfError.set('Impossibile aggiornare la mensola.');
+        console.error('Unable to refresh the file shelf through the local media backend.', error);
+      }
+    }
+  }
+
+  addShelfFiles(paths: readonly string[]): boolean {
+    const snapshot = [...paths];
+    if (snapshot.length === 0) {
+      this.queueShelfDrop(snapshot);
+      return false;
+    }
+    if (this.socket?.readyState === WebSocket.OPEN) {
+      const sent = this.updateShelf({ type: 'shelf_add', paths: snapshot });
+      if (!sent && this.socket?.readyState !== WebSocket.OPEN) {
+        this.queueShelfDrop(snapshot);
+      }
+      return sent;
+    }
+
+    this.queueShelfDrop(snapshot);
+    return true;
+  }
+
+  removeShelfItem(id: string): boolean {
+    return this.updateShelf({ type: 'shelf_remove', id });
+  }
+
+  clearShelf(): boolean {
+    return this.updateShelf({ type: 'shelf_clear' });
+  }
+
+  private updateShelf(
+    message:
+      | { type: 'shelf_add'; paths: string[] }
+      | { type: 'shelf_remove'; id: string }
+      | { type: 'shelf_clear' },
+  ): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.shelfSyncStatus.set('error');
+      this.shelfError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+
+    const requestId = `shelf-${Date.now()}-${++this.shelfRequestSequence}`;
+    this.pendingShelfRequests.add(requestId);
+    this.shelfSyncStatus.set('saving');
+    this.shelfError.set(null);
+    try {
+      this.socket.send(JSON.stringify({ ...message, request_id: requestId }));
+    } catch (error) {
+      this.pendingShelfRequests.delete(requestId);
+      this.shelfSyncStatus.set(this.pendingShelfRequests.size > 0 ? 'saving' : 'error');
+      this.shelfError.set('Impossibile inviare le modifiche alla mensola.');
+      console.error('Unable to update the file shelf through the local media backend.', error);
+      return false;
+    }
+    return true;
+  }
+
   private sendEqualizerMessage(message: Record<string, unknown>): boolean {
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.equalizerError.set('Connessione al backend non disponibile.');
@@ -381,6 +512,7 @@ export class IslandSocketService {
         this.status.set('connected');
         this.error.set(null);
       });
+      this.zone.run(() => this.flushPendingShelfDrops());
     });
 
     socket.addEventListener('message', (event: MessageEvent<string>) => {
@@ -410,6 +542,13 @@ export class IslandSocketService {
           this.layoutError.set('Connessione interrotta prima del salvataggio del layout.');
         });
       }
+      if (this.pendingShelfRequests.size > 0) {
+        this.pendingShelfRequests.clear();
+        this.zone.run(() => {
+          this.shelfSyncStatus.set('error');
+          this.shelfError.set('Connessione interrotta prima del salvataggio della mensola.');
+        });
+      }
       this.scheduleReconnect();
     });
   }
@@ -424,7 +563,33 @@ export class IslandSocketService {
 
       const message = parsed;
       const data = message.data;
-      if (message.type === 'layout_state' || message.type === 'layout_changed') {
+      if (message.type === 'shelf_state' || message.type === 'shelf_changed') {
+        if (!isShelfState(data)) {
+          console.error('Received an invalid file shelf from the local media backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.shelf.set(data);
+          if (message.request_id) {
+            this.pendingShelfRequests.delete(message.request_id);
+          }
+          this.shelfSyncStatus.set(
+            this.pendingShelfRequests.size > 0 ? 'saving' : 'saved',
+          );
+          this.shelfError.set(message.message ?? null);
+        });
+      } else if (message.type === 'shelf_error') {
+        this.zone.run(() => {
+          if (isShelfState(data)) {
+            this.shelf.set(data);
+          }
+          if (message.request_id) {
+            this.pendingShelfRequests.delete(message.request_id);
+          }
+          this.shelfSyncStatus.set('error');
+          this.shelfError.set(message.message ?? 'Impossibile salvare la mensola.');
+        });
+      } else if (message.type === 'layout_state' || message.type === 'layout_changed') {
         if (!isLayoutState(data)) {
           console.error('Received an invalid widget layout from the local media backend.');
           return;

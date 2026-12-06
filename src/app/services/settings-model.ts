@@ -12,7 +12,8 @@ export type SettingsTheme =
   | 'rose'
   | 'orange'
   | 'cerulean'
-  | 'transparent';
+  | 'transparent'
+  | 'album';
 
 export type SettingsSize = 'xs' | 'compact' | 'medium' | 'large';
 export type SettingsPosition = 'bottom' | 'top' | 'left' | 'right';
@@ -233,6 +234,7 @@ export function isSettingsDocument(value: unknown): value is SettingsDocument {
       'orange',
       'cerulean',
       'transparent',
+      'album',
     ]) &&
     isOneOf(value['size'], ['xs', 'compact', 'medium', 'large']) &&
     isOneOf(value['position'], ['bottom', 'top', 'left', 'right']) &&

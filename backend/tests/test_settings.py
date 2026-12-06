@@ -66,6 +66,12 @@ class SettingsControllerTests(unittest.TestCase):
         self.assertTrue(state["hideOnMaximized"])
         self.assertTrue(SettingsController(self.state_path).state["hideOnMaximized"])
 
+    def test_album_theme_is_persisted(self) -> None:
+        state = self.settings.update({"theme": "album"})
+
+        self.assertEqual(state["theme"], "album")
+        self.assertEqual(SettingsController(self.state_path).state["theme"], "album")
+
     def test_invalid_patch_does_not_change_or_persist_state(self) -> None:
         with self.assertRaises(ValidationError):
             self.settings.update({"theme": "not-a-theme"})

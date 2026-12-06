@@ -193,6 +193,11 @@ export const SETTINGS_THEMES: ReadonlyArray<{
     label: 'Matte glass',
     preview: 'linear-gradient(135deg, #52545b, #0e0f14 68%)',
   },
+  {
+    id: 'album',
+    label: 'Album',
+    preview: 'linear-gradient(135deg, #d65b78, #532e91 48%, #101218)',
+  },
   { id: 'white', label: 'White', preview: '#f7f6f1' },
   { id: 'beige', label: 'Beige', preview: '#f0ebe4' },
   { id: 'black', label: 'Black', preview: '#000' },
@@ -234,6 +239,9 @@ function isLightColor(hex: string): boolean {
 }
 
 function getThemeTokens(theme: SettingsTheme): ThemeTokens {
+  if (theme === 'album') {
+    return getThemeTokens('liquid-glass');
+  }
   if (theme === 'liquid-glass') {
     return {
       surface: 'rgba(16, 18, 24, 0.30)',
@@ -376,6 +384,8 @@ export class ThemeSettingsService {
   private appliedPlacement = '';
   private desiredPlacement: DockPlacementRequest | null = null;
   private placementInFlight = false;
+  private albumColor = '#596579';
+  private sampledThumbnail: string | null = null;
 
   readonly settings = this.socket.settings;
   readonly saveStatus = this.socket.settingsSyncStatus.asReadonly();
@@ -386,7 +396,7 @@ export class ThemeSettingsService {
   readonly monitors = this.position.monitors;
 
   constructor() {
-    effect(() => this.applySettings(this.settings(), this.layout()));
+    effect(() => this.applySettings(this.settings(), this.layout(), this.socket.media()));
   }
 
   update(patch: SettingsPatch): boolean {
@@ -421,9 +431,12 @@ export class ThemeSettingsService {
   private applySettings(
     settings: SettingsDocument | null,
     layout: readonly LayoutEntry[] | null,
+    media: ReturnType<IslandSocketService['media']>,
   ): void {
     const theme = settings?.theme ?? 'beige';
+    this.sampleAlbumColor(media.thumbnail);
     const palette = getThemeTokens(theme);
+    const albumRgb = rgbString(this.albumColor);
     const size = settings?.size ?? 'medium';
     const metrics = DOCK_METRICS[size];
     const radius = Math.min(settings?.dockRadius ?? metrics.radius, metrics.height / 2);
@@ -448,16 +461,34 @@ export class ThemeSettingsService {
     root.dir = settings?.language === 'ar' || settings?.language === 'fa' ? 'rtl' : 'ltr';
 
     const variables: Record<string, string> = {
-      '--dock-surface': palette.surface,
-      '--dock-border': palette.border,
-      '--dock-card': palette.card,
-      '--dock-card-border': palette.cardBorder,
-      '--dock-card-hover': palette.hover,
+      '--dock-surface':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 24%, rgba(16, 18, 24, 0.82))`
+          : palette.surface,
+      '--dock-border':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 42%, rgb(255 255 255 / 0.2))`
+          : palette.border,
+      '--dock-card':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 14%, rgb(255 255 255 / 0.045))`
+          : palette.card,
+      '--dock-card-border':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 32%, rgb(255 255 255 / 0.14))`
+          : palette.cardBorder,
+      '--dock-card-hover':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 22%, rgb(255 255 255 / 0.09))`
+          : palette.hover,
       '--dock-text': palette.text,
       '--dock-text-muted': palette.muted,
       '--dock-text-faint': palette.faint,
       '--dock-track': palette.track,
-      '--dock-menu': palette.menu,
+      '--dock-menu':
+        theme === 'album'
+          ? `color-mix(in srgb, ${this.albumColor} 20%, rgba(28, 30, 36, 0.92))`
+          : palette.menu,
       '--dock-shadow': palette.shadow,
       '--dock-backdrop': palette.backdrop,
       '--dock-backdrop-filter':
@@ -493,10 +524,13 @@ export class ThemeSettingsService {
       '--glass-frost': String(frost),
       '--glass-blur': `${Math.round(8 + frost * 162)}px`,
       '--glass-refraction': String(settings?.glassRefraction ?? 1),
-      '--glass-tint-layer': tint
-        ? `linear-gradient(130deg, color-mix(in srgb, ${tint[0]} 18%, transparent) 0%, color-mix(in srgb, ${tint[1]} 18%, transparent) 52%, color-mix(in srgb, ${tint[2]} 18%, transparent) 100%)`
-        : 'none',
-      '--island-bg-rgb': palette.rgb,
+      '--glass-tint-layer':
+        theme === 'album'
+          ? `linear-gradient(130deg, color-mix(in srgb, ${this.albumColor} 28%, transparent), transparent 72%)`
+          : tint
+            ? `linear-gradient(130deg, color-mix(in srgb, ${tint[0]} 18%, transparent) 0%, color-mix(in srgb, ${tint[1]} 18%, transparent) 52%, color-mix(in srgb, ${tint[2]} 18%, transparent) 100%)`
+            : 'none',
+      '--island-bg-rgb': theme === 'album' ? albumRgb : palette.rgb,
       '--island-opacity': '1',
       '--island-blur': `${Math.round(8 + frost * 162)}px`,
       '--island-border-opacity': '1',
@@ -505,9 +539,12 @@ export class ThemeSettingsService {
       '--island-muted-rgb': palette.mutedRgb,
       '--island-edge-rgb': palette.edgeRgb,
       '--island-highlight-rgb': '255 255 255',
-      '--island-accent-rgb': /^#[\da-f]{6}$/i.test(settings?.accent ?? '')
-        ? rgbString(settings?.accent ?? '#0A84FF')
-        : '10 132 255',
+      '--island-accent-rgb':
+        theme === 'album'
+          ? albumRgb
+          : /^#[\da-f]{6}$/i.test(settings?.accent ?? '')
+            ? rgbString(settings?.accent ?? '#0A84FF')
+            : '10 132 255',
       '--island-positive-rgb': palette.light ? '30 123 88' : '48 209 88',
       '--island-info-rgb': palette.light ? '42 118 140' : '10 132 255',
       '--island-warning-rgb': '255 179 64',
@@ -539,6 +576,86 @@ export class ThemeSettingsService {
       };
       this.reconcilePlacement();
     }
+  }
+
+  private sampleAlbumColor(thumbnail: string | null): void {
+    if (thumbnail === this.sampledThumbnail) {
+      return;
+    }
+
+    this.sampledThumbnail = thumbnail;
+    this.albumColor = '#596579';
+    if (!thumbnail?.startsWith('data:image/')) {
+      return;
+    }
+
+    const image = this.document.createElement('img');
+    image.onload = () => {
+      const canvas = this.document.createElement('canvas');
+      canvas.width = 24;
+      canvas.height = 24;
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      if (!context) {
+        console.warn('Unable to sample the album artwork color: canvas is unavailable.');
+        return;
+      }
+
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      try {
+        const color = this.findAlbumColor(
+          context.getImageData(0, 0, canvas.width, canvas.height).data,
+        );
+        if (color && thumbnail === this.sampledThumbnail) {
+          this.albumColor = color;
+          this.applySettings(this.settings(), this.layout(), this.socket.media());
+        }
+      } catch (error) {
+        console.warn('Unable to sample the album artwork color.', error);
+      }
+    };
+    image.onerror = () => {
+      console.warn('Unable to load album artwork for dynamic theme.');
+    };
+    image.src = thumbnail;
+  }
+
+  private findAlbumColor(pixels: Uint8ClampedArray): string | null {
+    const buckets = new Map<number, { count: number; red: number; green: number; blue: number }>();
+    for (let index = 0; index < pixels.length; index += 4) {
+      const red = pixels[index];
+      const green = pixels[index + 1];
+      const blue = pixels[index + 2];
+      const maximum = Math.max(red, green, blue);
+      const minimum = Math.min(red, green, blue);
+      const saturation = maximum === 0 ? 0 : (maximum - minimum) / maximum;
+      if (saturation < 0.2 || maximum < 40 || maximum > 242) {
+        continue;
+      }
+
+      const key = ((red >> 5) << 6) | ((green >> 5) << 3) | (blue >> 5);
+      const bucket = buckets.get(key) ?? { count: 0, red: 0, green: 0, blue: 0 };
+      bucket.count += 1;
+      bucket.red += red;
+      bucket.green += green;
+      bucket.blue += blue;
+      buckets.set(key, bucket);
+    }
+
+    let dominant: { count: number; red: number; green: number; blue: number } | null = null;
+    for (const bucket of buckets.values()) {
+      if (dominant === null || bucket.count > dominant.count) {
+        dominant = bucket;
+      }
+    }
+    if (!dominant) {
+      return null;
+    }
+
+    const channel = (total: number): string =>
+      Math.round(total / dominant.count)
+        .toString(16)
+        .padStart(2, '0');
+    return `#${channel(dominant.red)}${channel(dominant.green)}${channel(dominant.blue)}`;
   }
 
   private reconcilePlacement(): void {

@@ -27,6 +27,7 @@ Theme = Literal[
     "orange",
     "cerulean",
     "transparent",
+    "album",
 ]
 Size = Literal["xs", "compact", "medium", "large"]
 Position = Literal["bottom", "top", "left", "right"]

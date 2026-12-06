@@ -85,6 +85,73 @@ impl Hitbox {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn cursor_is_inside_overlay(
+    cursor: POINT,
+    expanded: bool,
+    left_button_down: bool,
+    pointer_started_in_hitbox: bool,
+    compact_hitbox: Hitbox,
+    expanded_hitbox: Hitbox,
+) -> bool {
+    if expanded || (left_button_down && pointer_started_in_hitbox) {
+        expanded_hitbox.contains(cursor)
+    } else if left_button_down {
+        false
+    } else {
+        compact_hitbox.contains(cursor)
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod hitbox_tests {
+    use super::{Hitbox, cursor_is_inside_overlay};
+    use windows_sys::Win32::Foundation::POINT;
+
+    fn hitboxes() -> (Hitbox, Hitbox) {
+        (
+            Hitbox {
+                left: 200,
+                top: 0,
+                right: 400,
+                bottom: 40,
+            },
+            Hitbox {
+                left: 0,
+                top: 0,
+                right: 600,
+                bottom: 320,
+            },
+        )
+    }
+
+    #[test]
+    fn click_in_expanded_only_area_stays_click_through() {
+        let (compact, expanded) = hitboxes();
+        assert!(!cursor_is_inside_overlay(
+            POINT { x: 300, y: 160 },
+            false,
+            true,
+            false,
+            compact,
+            expanded,
+        ));
+    }
+
+    #[test]
+    fn drag_started_on_compact_can_reach_expanded_area() {
+        let (compact, expanded) = hitboxes();
+        assert!(cursor_is_inside_overlay(
+            POINT { x: 300, y: 160 },
+            false,
+            true,
+            true,
+            compact,
+            expanded,
+        ));
+    }
+}
+
 #[derive(Serialize)]
 struct IslandPosition {
     x: i32,
@@ -569,6 +636,8 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
     thread::spawn(move || {
         let mut expanded = false;
+        let mut left_button_was_down = false;
+        let mut pointer_started_in_hitbox = false;
         let mut hidden_for_foreground_window = false;
         loop {
             let should_hide = (hide_on_fullscreen.load(Ordering::Acquire)
@@ -625,6 +694,8 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
             }
 
             let left_button_down = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } < 0;
+            let left_button_pressed = left_button_down && !left_button_was_down;
+            left_button_was_down = left_button_down;
             if dragging.load(Ordering::Acquire) {
                 if left_button_down {
                     thread::sleep(Duration::from_millis(30));
@@ -696,12 +767,24 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                     };
                     let mut cursor = POINT { x: 0, y: 0 };
                     if unsafe { GetCursorPos(&mut cursor) } != 0 {
-                        // A drag can enter outside the compact dock hitbox.
-                        let inside = if expanded || left_button_down {
-                            expanded_hitbox.contains(cursor)
-                        } else {
-                            closed_hitbox.contains(cursor)
-                        };
+                        if left_button_pressed {
+                            pointer_started_in_hitbox = if expanded {
+                                expanded_hitbox.contains(cursor)
+                            } else {
+                                closed_hitbox.contains(cursor)
+                            };
+                        } else if !left_button_down {
+                            pointer_started_in_hitbox = false;
+                        }
+
+                        let inside = cursor_is_inside_overlay(
+                            cursor,
+                            expanded,
+                            left_button_down,
+                            pointer_started_in_hitbox,
+                            closed_hitbox,
+                            expanded_hitbox,
+                        );
 
                         if inside != expanded {
                             match window_for_thread.set_ignore_cursor_events(!inside) {

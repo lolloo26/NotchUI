@@ -14,7 +14,9 @@ backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 npm run tauri:dev
 ```
 
-La build di produzione si avvia con `npm run tauri:build`.
+La build di produzione si avvia con `npm run tauri:build`; il comando ricompila
+il sidecar Python e il frontend prima di creare il bundle. Installa prima le
+dipendenze backend indicate sotto.
 Per avviare soltanto il frontend e il backend locale, usa `npm run dev`.
 Il server FastAPI ascolta esclusivamente su `127.0.0.1:8765`; lo stato
 multimediale viene inviato su `/ws` quando cambia.
@@ -53,7 +55,7 @@ npm run release:win
 ```
 
 Il comando compila il backend Python 3.12 in un sidecar Windows senza console
-e lo include nel bundle Tauri. Gli installer si trovano in
+e lo include nel bundle Tauri. Gli installer MSI e NSIS si trovano in
 `src-tauri\target\release\bundle\`. Sul PC di destinazione non servono Python,
 Node.js, Rust o Tauri; Windows WebView2 resta il runtime della UI nativa.
 NotchUI avvia il backend in release e offre dalla System Tray i comandi per

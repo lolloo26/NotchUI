@@ -1,13 +1,13 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "NotchUI",
-  "version": "0.1.0",
+  "version": "1.1.1",
   "identifier": "com.notchui.desktop",
   "build": {
     "frontendDist": "../dist/notch-ui/browser",
     "devUrl": "http://localhost:4200",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run build:backend && npm run build"
   },
   "app": {
     "windows": [

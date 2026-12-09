@@ -25,6 +25,15 @@
     </div>
     <div class="file-shelf__header-actions">
       <button
+        class="file-shelf__receive"
+        type="button"
+        title="Ricevi file dal telefono"
+        [disabled]="sessionBusy()"
+        (click)="startPhoneUploadSession()"
+      >
+        Ricevi dal telefono
+      </button>
+      <button
         class="file-shelf__add"
         type="button"
         title="Aggiungi file"
@@ -48,8 +57,51 @@
   @if (socket.shelfError(); as error) {
     <p class="file-shelf__message" role="status">{{ error }}</p>
   }
-  @if (actionError(); as error) {
+  @if (actionError() || socket.uploadSessionError(); as error) {
     <p class="file-shelf__error" role="alert">{{ error }}</p>
+  }
+
+  @if (socket.uploadSession().active) {
+    <section class="file-shelf__phone-session" aria-label="Sessione di ricezione dal telefono">
+      <canvas #qrCanvas width="170" height="170" aria-label="Codice QR per ricevere file"></canvas>
+      <div class="file-shelf__phone-details">
+        <div class="file-shelf__phone-title">
+          <strong>Scansiona il codice con il telefono</strong>
+          <span>Scade tra {{ formatRemainingTime() }}</span>
+        </div>
+        @if (socket.uploadSession().local_ips.length > 1) {
+          <label class="file-shelf__phone-ip">
+            Indirizzo PC
+            <select [value]="selectedIp()" (change)="selectIp($event)">
+              @for (address of socket.uploadSession().local_ips; track address) {
+                <option [value]="address">{{ address }}</option>
+              }
+            </select>
+          </label>
+        }
+        @if (sessionUrl(); as url) {
+          <a class="file-shelf__phone-url" [href]="url" target="_blank" rel="noreferrer">
+            {{ url }}
+          </a>
+        }
+        <p>
+          Usa la stessa rete Wi-Fi su PC e telefono. Se non si collega, consenti
+          <strong>notchui-backend.exe</strong> sulle reti private nel Firewall di Windows.
+          Le reti ospiti con isolamento dei client non funzionano.
+        </p>
+        @if (socket.receivedFile(); as received) {
+          <span class="file-shelf__phone-received">Ricevuto: {{ received.name }}</span>
+        }
+        <button
+          class="file-shelf__phone-close"
+          type="button"
+          [disabled]="sessionBusy()"
+          (click)="closePhoneUploadSession()"
+        >
+          Chiudi sessione
+        </button>
+      </div>
+    </section>
   }
 
   <div

@@ -87,6 +87,15 @@ export interface ShelfItem {
   available: boolean;
 }
 
+export interface UploadSessionState {
+  active: boolean;
+  token: string | null;
+  url: string | null;
+  expires_at: number | null;
+  ip: string | null;
+  local_ips: string[];
+}
+
 export interface LyricsState {
   track_name: string;
   artist_name: string;
@@ -287,6 +296,44 @@ function isShelfState(value: unknown): value is ShelfItem[] {
   );
 }
 
+function isUploadSessionState(value: unknown): value is UploadSessionState {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const session = value as Record<string, unknown>;
+  return (
+    typeof session['active'] === 'boolean' &&
+    (typeof session['token'] === 'string' || session['token'] === null) &&
+    (typeof session['url'] === 'string' || session['url'] === null) &&
+    (typeof session['expires_at'] === 'number' || session['expires_at'] === null) &&
+    (typeof session['ip'] === 'string' || session['ip'] === null) &&
+    Array.isArray(session['local_ips']) &&
+    session['local_ips'].every((address) => typeof address === 'string') &&
+    (!session['active'] ||
+      (typeof session['token'] === 'string' &&
+        typeof session['url'] === 'string' &&
+        typeof session['expires_at'] === 'number' &&
+        typeof session['ip'] === 'string'))
+  );
+}
+
+function isReceivedFile(value: unknown): value is { name: string; path: string } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const file = value as Record<string, unknown>;
+  return typeof file['name'] === 'string' && typeof file['path'] === 'string';
+}
+
+const EMPTY_UPLOAD_SESSION: UploadSessionState = {
+  active: false,
+  token: null,
+  url: null,
+  expires_at: null,
+  ip: null,
+  local_ips: [],
+};
+
 @Injectable({ providedIn: 'root' })
 export class IslandSocketService {
   private readonly zone = inject(NgZone);
@@ -324,6 +371,9 @@ export class IslandSocketService {
   readonly shelfSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
   readonly shelfError = signal<string | null>(null);
   readonly shelfDragActive = signal(false);
+  readonly uploadSession = signal<UploadSessionState>(EMPTY_UPLOAD_SESSION);
+  readonly uploadSessionError = signal<string | null>(null);
+  readonly receivedFile = signal<{ name: string; path: string } | null>(null);
   readonly status = signal<SocketStatus>('connecting');
   readonly error = signal<string | null>(null);
 
@@ -502,6 +552,64 @@ export class IslandSocketService {
     return this.updateShelf({ type: 'shelf_clear' });
   }
 
+  async startPhoneUploadSession(): Promise<UploadSessionState> {
+    return this.requestPhoneUploadSession('POST');
+  }
+
+  async readPhoneUploadSession(): Promise<UploadSessionState> {
+    return this.requestPhoneUploadSession('GET');
+  }
+
+  async closePhoneUploadSession(): Promise<UploadSessionState> {
+    return this.requestPhoneUploadSession('DELETE');
+  }
+
+  private async requestPhoneUploadSession(
+    method: 'GET' | 'POST' | 'DELETE',
+  ): Promise<UploadSessionState> {
+    let response: Response;
+    try {
+      response = await fetch('http://127.0.0.1:8765/upload/session', { method });
+    } catch (error) {
+      this.zone.run(() =>
+        this.uploadSessionError.set(
+          'Il backend locale non è raggiungibile. Verifica che NotchUI sia in esecuzione.',
+        ),
+      );
+      throw new Error('Il backend locale non è raggiungibile.', { cause: error });
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (!response.ok) {
+      const detail =
+        typeof body === 'object' &&
+        body !== null &&
+        !Array.isArray(body) &&
+        typeof (body as Record<string, unknown>)['detail'] === 'string'
+          ? (body as Record<string, string>)['detail']
+          : 'Impossibile gestire la sessione di ricezione.';
+      this.zone.run(() => this.uploadSessionError.set(detail));
+      throw new Error(detail);
+    }
+    if (!isUploadSessionState(body)) {
+      this.zone.run(() =>
+        this.uploadSessionError.set('Il backend ha restituito uno stato di sessione non valido.'),
+      );
+      throw new Error('Stato sessione non valido.');
+    }
+
+    this.zone.run(() => {
+      this.uploadSession.set(body);
+      this.uploadSessionError.set(null);
+    });
+    return body;
+  }
+
   private updateShelf(
     message:
       | { type: 'shelf_add'; paths: string[] }
@@ -610,7 +718,28 @@ export class IslandSocketService {
 
       const message = parsed;
       const data = message.data;
-      if (message.type === 'bass_level') {
+      if (
+        message.type === 'upload_session_state' ||
+        message.type === 'upload_session_opened' ||
+        message.type === 'upload_session_updated' ||
+        message.type === 'upload_session_closed' ||
+        message.type === 'upload_session_expired'
+      ) {
+        if (!isUploadSessionState(data)) {
+          console.error('Received an invalid phone upload session from the local media backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.uploadSession.set(data);
+          this.uploadSessionError.set(null);
+        });
+      } else if (message.type === 'file_received') {
+        if (!isReceivedFile(data)) {
+          console.error('Received an invalid phone upload result from the local media backend.');
+          return;
+        }
+        this.zone.run(() => this.receivedFile.set(data));
+      } else if (message.type === 'bass_level') {
         if (isBassLevel(data)) {
           this.bassLevelHandler?.(data);
         } else {

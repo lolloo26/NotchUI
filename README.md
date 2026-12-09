@@ -18,8 +18,10 @@ La build di produzione si avvia con `npm run tauri:build`; il comando ricompila
 il sidecar Python e il frontend prima di creare il bundle. Installa prima le
 dipendenze backend indicate sotto.
 Per avviare soltanto il frontend e il backend locale, usa `npm run dev`.
-Il server FastAPI ascolta esclusivamente su `127.0.0.1:8765`; lo stato
-multimediale viene inviato su `/ws` quando cambia.
+Il server FastAPI principale ascolta esclusivamente su `127.0.0.1:8765`; lo stato
+multimediale viene inviato su `/ws` quando cambia. Il server di upload ascolta
+sulla rete locale alla porta `8766` soltanto mentre è attiva una sessione
+"Ricevi dal telefono".
 
 ## Struttura
 
@@ -43,6 +45,19 @@ installato, NotchUI applica i valori tramite la sua configurazione.
 Il pannello Musica può mostrare i testi da LRCLIB: per la ricerca invia
 all'API il titolo e l'artista del brano corrente, memorizzando i risultati
 in cache solo in memoria.
+
+## Ricevi dal telefono
+
+Dalla Mensola scegli **Ricevi dal telefono** e scansiona il codice QR con il
+telefono. PC e telefono devono essere collegati alla stessa rete Wi-Fi. La
+sessione è locale, non usa cloud o relay e scade automaticamente dopo 10 minuti;
+puoi chiuderla in qualsiasi momento dall'app.
+
+Se il telefono non riesce a collegarsi, consenti `notchui-backend.exe` sulle
+reti private nel Firewall di Windows. Le reti Wi-Fi ospiti con isolamento dei
+client possono impedire il trasferimento. I file ricevuti vengono salvati in
+`%LOCALAPPDATA%\NotchUI\Ricevuti` e aggiunti automaticamente alla Mensola;
+restano in quella cartella finché non li elimini.
 
 ## Installer standalone per Windows
 

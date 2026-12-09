@@ -63,6 +63,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
                 "settings_state",
                 "layout_state",
                 "shelf_state",
+                "upload_session_state",
             ],
         )
         self.assertEqual(websocket.messages[1]["data"], current_lyrics)

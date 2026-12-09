@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
@@ -19,6 +19,7 @@ from modules.media import MediaController
 from modules.shelf import DropShelfController
 from modules.settings import SettingsController
 from modules.stats import StatsCollector, run_stats_updates
+from modules.upload import PhoneUploadController, PhoneUploadError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -54,6 +55,9 @@ async def broadcast_message(message: dict[str, Any]) -> None:
             disconnected.append(client)
     for client in disconnected:
         clients.discard(client)
+
+
+upload_controller = PhoneUploadController(shelf_controller, broadcast_message)
 
 
 async def broadcast_media_update(state: dict[str, Any]) -> None:
@@ -162,6 +166,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await upload_controller.close_session(broadcast=False)
         media_task.cancel()
         publish_task.cancel()
         stats_task.cancel()
@@ -178,7 +183,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -186,6 +191,24 @@ app.add_middleware(
 @app.get("/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.post("/upload/session")
+async def start_upload_session() -> dict[str, Any]:
+    try:
+        return await upload_controller.start_session()
+    except PhoneUploadError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+
+
+@app.get("/upload/session")
+async def read_upload_session() -> dict[str, Any]:
+    return await upload_controller.read_session(notify=True)
+
+
+@app.delete("/upload/session")
+async def close_upload_session() -> dict[str, Any]:
+    return await upload_controller.close_session()
 
 
 @app.websocket("/ws")
@@ -205,6 +228,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     )
     await websocket.send_json({"type": "layout_state", "data": layout_controller.state})
     await websocket.send_json({"type": "shelf_state", "data": shelf_controller.state})
+    await websocket.send_json(
+        {"type": "upload_session_state", "data": await upload_controller.read_session()}
+    )
 
     try:
         while True:

@@ -25,6 +25,7 @@ class SettingsControllerTests(unittest.TestCase):
         self.assertEqual(state["schema"], 8)
         self.assertTrue(state["hideOnFullscreen"])
         self.assertFalse(state["hideOnMaximized"])
+        self.assertFalse(state["bassVisualizer"])
         self.assertEqual(state["theme"], "beige")
         self.assertEqual(state["size"], "medium")
         self.assertEqual(state["ecoMode"], low_end_pc())
@@ -65,6 +66,20 @@ class SettingsControllerTests(unittest.TestCase):
 
         self.assertTrue(state["hideOnMaximized"])
         self.assertTrue(SettingsController(self.state_path).state["hideOnMaximized"])
+
+    def test_bass_visualizer_setting_is_persisted(self) -> None:
+        state = self.settings.update({"bassVisualizer": True})
+
+        self.assertTrue(state["bassVisualizer"])
+        self.assertTrue(SettingsController(self.state_path).state["bassVisualizer"])
+
+    def test_older_schema_eight_settings_default_bass_visualizer_to_disabled(self) -> None:
+        self.state_path.write_text('{"schema": 8, "theme": "black"}', encoding="utf-8")
+
+        settings = SettingsController(self.state_path)
+
+        self.assertEqual(settings.state["schema"], 8)
+        self.assertFalse(settings.state["bassVisualizer"])
 
     def test_album_theme_is_persisted(self) -> None:
         state = self.settings.update({"theme": "album"})

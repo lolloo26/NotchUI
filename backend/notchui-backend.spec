@@ -3,6 +3,10 @@ from PyInstaller.utils.hooks import collect_submodules
 
 hiddenimports = collect_submodules("winsdk") + [
     "psutil._psutil_windows",
+    "numpy",
+    "numpy.fft",
+    "numpy._core._multiarray_umath",
+    "pyaudiowpatch",
     "pynvml",
     "uvicorn.logging",
     "uvicorn.loops.auto",

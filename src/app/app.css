@@ -15,6 +15,7 @@ app-root img {
 }
 
 .island-stage {
+  position: relative;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -38,6 +39,7 @@ app-root img {
 
 .island {
   position: relative;
+  z-index: 1;
   isolation: isolate;
   display: flex;
   flex-direction: column;

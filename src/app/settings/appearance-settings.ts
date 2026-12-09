@@ -125,7 +125,8 @@ export class AppearanceSettings {
       | 'autoHideDock'
       | 'dockAllMonitors'
       | 'hideOnFullscreen'
-      | 'hideOnMaximized',
+      | 'hideOnMaximized'
+      | 'bassVisualizer',
     event: Event,
   ): void {
     const input = event.target;
@@ -162,6 +163,9 @@ export class AppearanceSettings {
       case 'hideOnMaximized':
         this.theme.update({ hideOnMaximized: input.checked });
         break;
+      case 'bassVisualizer':
+        this.theme.update({ bassVisualizer: input.checked });
+        break;
     }
   }
 
@@ -189,6 +193,7 @@ export class AppearanceSettings {
       clearMode: false,
       musicAmbiance: false,
       glassBulge: true,
+      bassVisualizer: false,
     });
   }
 

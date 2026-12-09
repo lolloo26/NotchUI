@@ -94,6 +94,11 @@ export interface LyricsState {
   lines: LyricsLine[];
 }
 
+export interface BassLevel {
+  level: number;
+  beat: boolean;
+}
+
 interface ServerMessage {
   type: string;
   data?: unknown;
@@ -104,20 +109,40 @@ interface ServerMessage {
   request_id?: string;
 }
 
+function isBassLevel(value: unknown): value is BassLevel {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const data = value as Record<string, unknown>;
+  return (
+    typeof data['level'] === 'number' &&
+    Number.isFinite(data['level']) &&
+    data['level'] >= 0 &&
+    data['level'] <= 1 &&
+    typeof data['beat'] === 'boolean'
+  );
+}
+
 function isServerMessage(value: unknown): value is ServerMessage {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
 
   const message = value as Record<string, unknown>;
-  return (
+  const validMessage =
     typeof message['type'] === 'string' &&
     (message['success'] === undefined || typeof message['success'] === 'boolean') &&
     (message['error'] === undefined || typeof message['error'] === 'string') &&
     (message['message'] === undefined || typeof message['message'] === 'string') &&
     (message['command'] === undefined || typeof message['command'] === 'string') &&
-    (message['request_id'] === undefined || typeof message['request_id'] === 'string')
-  );
+    (message['request_id'] === undefined || typeof message['request_id'] === 'string');
+  if (!validMessage) {
+    return false;
+  }
+  if (message['type'] === 'bass_level') {
+    return isBassLevel(message['data']);
+  }
+  return true;
 }
 
 const EMPTY_MEDIA: MediaState = {
@@ -278,6 +303,8 @@ export class IslandSocketService {
   private readonly pendingLayoutRequests = new Set<string>();
   private readonly pendingShelfRequests = new Set<string>();
   private readonly pendingShelfDrops: string[][] = [];
+  private bassSubscriptionActive = false;
+  private bassLevelHandler: ((state: BassLevel) => void) | null = null;
 
   readonly media = signal<MediaState>(EMPTY_MEDIA);
   readonly lyrics = signal<LyricsState>(EMPTY_LYRICS);
@@ -317,6 +344,23 @@ export class IslandSocketService {
     }
 
     this.socket.send(JSON.stringify({ type: 'command', command }));
+  }
+
+  setBassSubscription(active: boolean): void {
+    if (this.bassSubscriptionActive === active) {
+      return;
+    }
+    this.bassSubscriptionActive = active;
+    this.sendBassSubscription();
+  }
+
+  setBassLevelHandler(handler: ((state: BassLevel) => void) | null): () => void {
+    this.bassLevelHandler = handler;
+    return () => {
+      if (this.bassLevelHandler === handler) {
+        this.bassLevelHandler = null;
+      }
+    };
   }
 
   sendEqualizerPreset(preset: EqualizerPreset): boolean {
@@ -503,53 +547,56 @@ export class IslandSocketService {
     }
 
     this.zone.run(() => this.status.set(this.reconnectAttempts ? 'disconnected' : 'connecting'));
-    const socket = new WebSocket('ws://127.0.0.1:8765/ws');
-    this.socket = socket;
+    this.zone.runOutsideAngular(() => {
+      const socket = new WebSocket('ws://127.0.0.1:8765/ws');
+      this.socket = socket;
 
-    socket.addEventListener('open', () => {
-      this.reconnectAttempts = 0;
-      this.zone.run(() => {
-        this.status.set('connected');
-        this.error.set(null);
+      socket.addEventListener('open', () => {
+        this.reconnectAttempts = 0;
+        this.zone.run(() => {
+          this.status.set('connected');
+          this.error.set(null);
+        });
+        this.sendBassSubscription(socket);
+        this.zone.run(() => this.flushPendingShelfDrops());
       });
-      this.zone.run(() => this.flushPendingShelfDrops());
-    });
 
-    socket.addEventListener('message', (event: MessageEvent<string>) => {
-      this.handleMessage(event.data);
-    });
+      socket.addEventListener('message', (event: MessageEvent<string>) => {
+        this.handleMessage(event.data);
+      });
 
-    socket.addEventListener('error', () => {
-      socket.close();
-    });
+      socket.addEventListener('error', () => {
+        socket.close();
+      });
 
-    socket.addEventListener('close', () => {
-      if (this.socket === socket) {
-        this.socket = null;
-      }
-      this.zone.run(() => this.status.set('disconnected'));
-      if (this.pendingSettingsRequests.size > 0) {
-        this.pendingSettingsRequests.clear();
-        this.zone.run(() => {
-          this.settingsSyncStatus.set('error');
-          this.settingsError.set('Connessione interrotta prima del salvataggio.');
-        });
-      }
-      if (this.pendingLayoutRequests.size > 0) {
-        this.pendingLayoutRequests.clear();
-        this.zone.run(() => {
-          this.layoutSyncStatus.set('error');
-          this.layoutError.set('Connessione interrotta prima del salvataggio del layout.');
-        });
-      }
-      if (this.pendingShelfRequests.size > 0) {
-        this.pendingShelfRequests.clear();
-        this.zone.run(() => {
-          this.shelfSyncStatus.set('error');
-          this.shelfError.set('Connessione interrotta prima del salvataggio della mensola.');
-        });
-      }
-      this.scheduleReconnect();
+      socket.addEventListener('close', () => {
+        if (this.socket === socket) {
+          this.socket = null;
+        }
+        this.zone.run(() => this.status.set('disconnected'));
+        if (this.pendingSettingsRequests.size > 0) {
+          this.pendingSettingsRequests.clear();
+          this.zone.run(() => {
+            this.settingsSyncStatus.set('error');
+            this.settingsError.set('Connessione interrotta prima del salvataggio.');
+          });
+        }
+        if (this.pendingLayoutRequests.size > 0) {
+          this.pendingLayoutRequests.clear();
+          this.zone.run(() => {
+            this.layoutSyncStatus.set('error');
+            this.layoutError.set('Connessione interrotta prima del salvataggio del layout.');
+          });
+        }
+        if (this.pendingShelfRequests.size > 0) {
+          this.pendingShelfRequests.clear();
+          this.zone.run(() => {
+            this.shelfSyncStatus.set('error');
+            this.shelfError.set('Connessione interrotta prima del salvataggio della mensola.');
+          });
+        }
+        this.scheduleReconnect();
+      });
     });
   }
 
@@ -563,7 +610,13 @@ export class IslandSocketService {
 
       const message = parsed;
       const data = message.data;
-      if (message.type === 'shelf_state' || message.type === 'shelf_changed') {
+      if (message.type === 'bass_level') {
+        if (isBassLevel(data)) {
+          this.bassLevelHandler?.(data);
+        } else {
+          console.error('Received an invalid bass level from the local media backend.');
+        }
+      } else if (message.type === 'shelf_state' || message.type === 'shelf_changed') {
         if (!isShelfState(data)) {
           console.error('Received an invalid file shelf from the local media backend.');
           return;
@@ -675,11 +728,21 @@ export class IslandSocketService {
     }
   }
 
+  private sendBassSubscription(socket: WebSocket | null = this.socket): void {
+    if (socket?.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    try {
+      socket.send(JSON.stringify({ type: 'bass_subscribe', active: this.bassSubscriptionActive }));
+    } catch (error) {
+      console.error('Unable to update the bass visualizer subscription.', error);
+    }
+  }
+
   private scheduleReconnect(): void {
     if (this.destroyed || this.reconnectTimer !== null) {
       return;
     }
-
     const delay = Math.min(1_000 * 2 ** this.reconnectAttempts, 15_000);
     this.reconnectAttempts += 1;
     this.reconnectTimer = setTimeout(() => {

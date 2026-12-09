@@ -104,6 +104,7 @@ export interface SettingsDocument {
   taskbarMode: 'native' | 'auto_hide' | 'completely_hidden';
   hideOnFullscreen: boolean;
   hideOnMaximized: boolean;
+  bassVisualizer: boolean;
   fullscreenDwellReveal: boolean;
   autoHideDock: boolean;
   dockAllMonitors: boolean;
@@ -245,6 +246,7 @@ export function isSettingsDocument(value: unknown): value is SettingsDocument {
         'monitorPinned',
         'hideOnFullscreen',
         'hideOnMaximized',
+        'bassVisualizer',
         'fullscreenDwellReveal',
         'autoHideDock',
         'dockAllMonitors',

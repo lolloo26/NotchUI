@@ -7,6 +7,11 @@
     themeSettings.settings()?.position === 'left' || themeSettings.settings()?.position === 'right'
   "
 >
+  <app-bass-visualizer
+    [enabled]="themeSettings.settings()?.bassVisualizer ?? false"
+    [expanded]="expanded()"
+    [visible]="windowVisible()"
+  />
   <section
     class="island"
     [class.island--expanded]="expanded()"

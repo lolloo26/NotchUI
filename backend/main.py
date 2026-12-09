@@ -11,6 +11,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ValidationError
 
+from modules.bass import BassSubscriptionManager
 from modules.equalizer import EqualizerController
 from modules.layout import LayoutController
 from modules.lyrics import LyricsController, empty_lyrics
@@ -39,6 +40,7 @@ stats_collector = StatsCollector()
 settings_controller = SettingsController()
 layout_controller = LayoutController()
 shelf_controller = DropShelfController()
+bass_visualizer = BassSubscriptionManager()
 clients: set[WebSocket] = set()
 
 
@@ -168,6 +170,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         )
         stats_collector.close()
         await lyrics.close()
+        await bass_visualizer.unsubscribe_all()
 
 
 app = FastAPI(title="NotchUI Local Backend", lifespan=lifespan)
@@ -220,6 +223,16 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 continue
 
             message_type = message.get("type")
+            if message_type == "bass_subscribe":
+                active = message.get("active")
+                if not isinstance(active, bool):
+                    await websocket.send_json(
+                        {"type": "error", "message": "Bass subscription state must be a boolean."}
+                    )
+                else:
+                    bass_visualizer.subscribe(websocket, active)
+                continue
+
             if message_type == "shelf_get":
                 await websocket.send_json(
                     {"type": "shelf_state", "data": shelf_controller.state}
@@ -411,6 +424,7 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
             logger.exception("Unable to close the failed WebSocket connection.")
     finally:
         clients.discard(websocket)
+        await bass_visualizer.unsubscribe(websocket)
 
 
 if __name__ == "__main__":

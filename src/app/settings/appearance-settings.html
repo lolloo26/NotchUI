@@ -275,6 +275,18 @@
           (change)="setBoolean('hideOnMaximized', $event)"
         />
       </label>
+      <label class="toggle-setting fullscreen-toggle" for="bass-visualizer">
+        <span>
+          <strong>Visualizzazione bassi</strong>
+          <small>Mostra archi discreti a ogni colpo di basso quando il notch è chiuso.</small>
+        </span>
+        <input
+          id="bass-visualizer"
+          type="checkbox"
+          [checked]="theme.settings()?.bassVisualizer ?? false"
+          (change)="setBoolean('bassVisualizer', $event)"
+        />
+      </label>
     </section>
   </div>
   } @else {

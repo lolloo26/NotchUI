@@ -7,6 +7,7 @@ import { FileShelf } from './file-shelf/file-shelf';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
+import { BassVisualizer } from './bass-visualizer/bass-visualizer';
 import { IslandSocketService } from './services/island-socket.service';
 import { IslandPositionService } from './services/island-position.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
@@ -14,7 +15,7 @@ import { ThemeSettingsService } from './services/theme-settings.service';
 type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
 
 @Component({
-  imports: [AppearanceSettings, Equalizer, FileShelf, MediaPlayer, PcStats],
+  imports: [AppearanceSettings, BassVisualizer, Equalizer, FileShelf, MediaPlayer, PcStats],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -26,6 +27,7 @@ export class App implements OnInit {
   protected readonly socket = inject(IslandSocketService);
   protected readonly islandPosition = inject(IslandPositionService);
   protected readonly expanded = signal(false);
+  protected readonly windowVisible = signal(!isTauri());
   protected readonly activeTab = signal<TabId>('music');
   protected readonly currentTab = computed(() => {
     const activeTab = this.activeTab();
@@ -82,6 +84,29 @@ export class App implements OnInit {
     })
       .then((unlisten) => this.destroyRef.onDestroy(unlisten))
       .catch((error: unknown) => console.error('Unable to listen for island-state events.', error));
+
+    let visibilityEvents = 0;
+    void listen<boolean>('island-visibility', ({ payload }) => {
+      visibilityEvents += 1;
+      this.zone.run(() => this.windowVisible.set(payload));
+    })
+      .then((unlisten) => {
+        this.destroyRef.onDestroy(unlisten);
+        const eventSequence = visibilityEvents;
+        void getCurrentWindow()
+          .isVisible()
+          .then((visible) => {
+            if (visibilityEvents === eventSequence) {
+              this.zone.run(() => this.windowVisible.set(visible));
+            }
+          })
+          .catch((error: unknown) =>
+            console.error('Unable to read initial island visibility.', error),
+          );
+      })
+      .catch((error: unknown) =>
+        console.error('Unable to listen for island-visibility events.', error),
+      );
 
     void getCurrentWindow()
       .onDragDropEvent(({ payload }) => {

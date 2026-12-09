@@ -563,13 +563,27 @@ fn toggle_island(app: &tauri::AppHandle) {
         return;
     };
 
-    let result = match window.is_visible() {
-        Ok(true) => window.hide(),
-        Ok(false) => window.show().and_then(|()| window.set_focus()),
-        Err(error) => Err(error),
-    };
-    if let Err(error) = result {
-        log::error!("Unable to toggle the island window: {error}");
+    match window.is_visible() {
+        Ok(true) => match window.hide() {
+            Ok(()) => {
+                if let Err(error) = app.emit("island-visibility", false) {
+                    log::error!("Unable to emit island-visibility event: {error}");
+                }
+            }
+            Err(error) => log::error!("Unable to hide the island window: {error}"),
+        },
+        Ok(false) => match window.show() {
+            Ok(()) => {
+                if let Err(error) = app.emit("island-visibility", true) {
+                    log::error!("Unable to emit island-visibility event: {error}");
+                }
+                if let Err(error) = window.set_focus() {
+                    log::error!("Unable to focus the island window: {error}");
+                }
+            }
+            Err(error) => log::error!("Unable to show the island window: {error}"),
+        },
+        Err(error) => log::error!("Unable to read island visibility: {error}"),
     }
 }
 
@@ -633,6 +647,9 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     let app_handle = app.handle().clone();
 
     window.show()?;
+    if let Err(error) = app_handle.emit("island-visibility", true) {
+        log::error!("Unable to emit island-visibility event: {error}");
+    }
 
     thread::spawn(move || {
         let mut expanded = false;
@@ -653,6 +670,9 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                         match window_for_thread.hide() {
                             Ok(()) => {
                                 hidden_for_foreground_window = true;
+                                if let Err(error) = app_handle.emit("island-visibility", false) {
+                                    log::error!("Unable to emit island-visibility event: {error}");
+                                }
                                 if expanded {
                                     expanded = false;
                                     if let Err(error) = app_handle.emit("island-state", false) {
@@ -682,7 +702,12 @@ fn setup_overlay(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
                     log::error!("Unable to restore overlay input handling: {error}");
                 }
                 match window_for_thread.show() {
-                    Ok(()) => hidden_for_foreground_window = false,
+                    Ok(()) => {
+                        hidden_for_foreground_window = false;
+                        if let Err(error) = app_handle.emit("island-visibility", true) {
+                            log::error!("Unable to emit island-visibility event: {error}");
+                        }
+                    }
                     Err(error) => {
                         log::error!(
                             "Unable to restore the island after the foreground window changed: {error}"

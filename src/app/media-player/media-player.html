@@ -35,6 +35,45 @@
           Connessione al servizio locale…
         }
       </span>
+      @if (media().active) {
+        <div class="playback-progress">
+          <div
+            #progressBar
+            class="playback-progress__bar"
+            [class.playback-progress__bar--disabled]="!canSeek()"
+            [class.playback-progress__bar--dragging]="seekDragging()"
+            role="slider"
+            [attr.tabindex]="canSeek() ? 0 : -1"
+            aria-label="Posizione del brano"
+            [attr.aria-valuemin]="0"
+            [attr.aria-valuemax]="media().duration_ms"
+            [attr.aria-valuenow]="displayedPositionMs()"
+            [attr.aria-valuetext]="
+              formatPlaybackTime(displayedPositionMs()) +
+              ' di ' +
+              formatPlaybackTime(media().duration_ms)
+            "
+            [attr.aria-disabled]="!canSeek()"
+            (pointerdown)="onSeekPointerDown($event)"
+            (pointermove)="onSeekPointerMove($event)"
+            (pointerup)="onSeekPointerUp($event)"
+            (pointercancel)="onSeekPointerCancel($event)"
+            (keydown)="onSeekKeydown($event)"
+          >
+            <span class="playback-progress__track">
+              <span class="playback-progress__fill" [style.width.%]="progressPercent()"></span>
+            </span>
+            <span
+              class="playback-progress__thumb"
+              [style.left.%]="progressPercent()"
+            ></span>
+          </div>
+          <div class="playback-progress__times" aria-hidden="true">
+            <span>{{ formatPlaybackTime(displayedPositionMs()) }}</span>
+            <span>{{ formatPlaybackTime(media().duration_ms) }}</span>
+          </div>
+        </div>
+      }
       @if (error(); as error) {
         <span class="media-error" role="status">{{ error }}</span>
       }
@@ -145,9 +184,15 @@
                   class="lyrics-line"
                   [class.lyrics-line--active]="lyrics().synced && activeLineIndex() === index"
                   [class.lyrics-line--static]="!lyrics().synced"
+                  [class.lyrics-line--clickable]="isLyricSeekable(line)"
+                  [attr.role]="isLyricSeekable(line) ? 'button' : null"
+                  [attr.tabindex]="isLyricSeekable(line) ? 0 : null"
                   [attr.aria-current]="
                     lyrics().synced && activeLineIndex() === index ? 'true' : null
                   "
+                  (pointerdown)="onLyricPointerDown($event, line)"
+                  (click)="seekToLyric(line)"
+                  (keydown)="onLyricKeydown($event, line)"
                 >
                   {{ line.text }}
                 </p>

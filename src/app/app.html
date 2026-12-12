@@ -110,6 +110,7 @@
               [lyrics]="socket.lyrics()"
               [error]="socket.error()"
               (command)="socket.sendCommand($event)"
+              (seek)="socket.seek($event)"
               (openEqualizer)="equalizerVisible.set(true)"
             />
           }

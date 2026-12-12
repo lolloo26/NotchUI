@@ -17,13 +17,18 @@ class FakeSession:
             artist="An artist",
             thumbnail=None,
         )
-        self.playback_info = SimpleNamespace(playback_status=4)
+        self.playback_info = SimpleNamespace(
+            playback_status=4,
+            controls=SimpleNamespace(is_playback_position_enabled=True),
+        )
         self.timeline_properties = SimpleNamespace(
             position=timedelta(seconds=84),
             start_time=timedelta(0),
             end_time=timedelta(seconds=190),
         )
         self.commands: list[str] = []
+        self.seek_positions: list[int] = []
+        self.seek_accepted = True
 
     async def try_get_media_properties_async(self) -> SimpleNamespace:
         return self.properties
@@ -45,6 +50,10 @@ class FakeSession:
     async def try_skip_previous_async(self) -> bool:
         self.commands.append("prev")
         return True
+
+    async def try_change_playback_position_async(self, position_ticks: int) -> bool:
+        self.seek_positions.append(position_ticks)
+        return self.seek_accepted
 
 
 class FakeManager:
@@ -77,6 +86,7 @@ class MediaControllerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(state["app_id"], "TestPlayer.exe")
         self.assertEqual(state["position_ms"], 84_000)
         self.assertEqual(state["duration_ms"], 190_000)
+        self.assertTrue(state["can_seek"])
         self.assertGreater(state["last_updated_at"], 0)
         self.assertIsNone(await controller.refresh())
 
@@ -108,6 +118,46 @@ class MediaControllerTests(unittest.IsolatedAsyncioTestCase):
             await controller.execute("unsupported"),
             (False, "Unknown media command."),
         )
+
+    async def test_seek_clamps_position_and_updates_media_state(self) -> None:
+        session = FakeSession()
+        session.timeline_properties.start_time = timedelta(seconds=30)
+        session.timeline_properties.position = timedelta(seconds=114)
+        session.timeline_properties.end_time = timedelta(seconds=220)
+        controller = MediaController(FakeManager(session))
+        state = await controller.refresh()
+
+        self.assertEqual(state["position_ms"], 84_000)
+        self.assertEqual(state["duration_ms"], 190_000)
+        self.assertEqual(await controller.execute("seek", position_ms=250_000), (True, None))
+        self.assertEqual(session.seek_positions, [2_200_000_000])
+        self.assertEqual(controller.state["position_ms"], 190_000)
+
+    async def test_seek_is_disabled_when_session_does_not_support_it(self) -> None:
+        session = FakeSession()
+        session.playback_info.controls.is_playback_position_enabled = False
+        controller = MediaController(FakeManager(session))
+        await controller.refresh()
+
+        self.assertFalse(controller.state["can_seek"])
+        self.assertEqual(
+            await controller.execute("seek", position_ms=1_000),
+            (False, "This media session does not expose a seekable timeline."),
+        )
+
+    async def test_rejected_seek_remains_disabled_for_current_track(self) -> None:
+        session = FakeSession()
+        session.seek_accepted = False
+        controller = MediaController(FakeManager(session))
+        await controller.refresh()
+
+        self.assertEqual(
+            await controller.execute("seek", position_ms=1_000),
+            (False, "The media session rejected the seek."),
+        )
+        self.assertFalse(controller.state["can_seek"])
+        await controller.refresh()
+        self.assertFalse(controller.state["can_seek"])
 
     async def test_wait_for_change_wakes_when_session_changes(self) -> None:
         session = FakeSession()

@@ -4,14 +4,17 @@ import asyncio
 import base64
 import importlib
 import logging
+import math
 import sys
 import time
+from datetime import timedelta
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 0.5
 MAX_THUMBNAIL_BYTES = 8 * 1024 * 1024
+TICKS_PER_MILLISECOND = 10_000
 COMMAND_METHODS = {
     "play_pause": "try_toggle_play_pause_async",
     "next": "try_skip_next_async",
@@ -29,6 +32,7 @@ def _empty_state() -> dict[str, Any]:
         "app_id": None,
         "position_ms": 0,
         "duration_ms": 0,
+        "can_seek": False,
         "last_updated_at": 0,
     }
 
@@ -82,6 +86,7 @@ class MediaController:
         self._state = _empty_state()
         self._thumbnail_key: tuple[str, str, str] | None = None
         self._thumbnail: str | None = None
+        self._seek_disabled_track: tuple[str | None, str, str] | None = None
         self._timeline_error_reported = False
         self._changed = asyncio.Event()
 
@@ -138,6 +143,8 @@ class MediaController:
 
                 playback_info = session.get_playback_info()
                 position_ms, duration_ms = self._read_timeline(session)
+                seek_track = (app_id or None, title, artist)
+                playback_controls = getattr(playback_info, "controls", None)
                 next_state = {
                     "active": True,
                     "title": title,
@@ -149,6 +156,18 @@ class MediaController:
                     "app_id": app_id or None,
                     "position_ms": position_ms,
                     "duration_ms": duration_ms,
+                    "can_seek": duration_ms > 0
+                    and seek_track != self._seek_disabled_track
+                    and bool(
+                        getattr(
+                            playback_controls,
+                            "is_playback_position_enabled",
+                            False,
+                        )
+                    )
+                    and callable(
+                        getattr(session, "try_change_playback_position_async", None)
+                    ),
                 }
 
         next_content = {
@@ -180,7 +199,7 @@ class MediaController:
             self._timeline_error_reported = False
             duration_ms = max(0, end_ms - start_ms)
             if duration_ms:
-                position_ms = min(position_ms, duration_ms)
+                position_ms = min(max(0, position_ms - start_ms), duration_ms)
             return position_ms, duration_ms
         except Exception as error:
             if not self._timeline_error_reported:
@@ -196,7 +215,12 @@ class MediaController:
         self._changed.clear()
         return self.state
 
-    async def execute(self, command: str) -> tuple[bool, str | None]:
+    async def execute(
+        self, command: str, position_ms: int | float | None = None
+    ) -> tuple[bool, str | None]:
+        if command == "seek":
+            return await self._seek(position_ms)
+
         method_name = COMMAND_METHODS.get(command)
         if method_name is None:
             return False, "Unknown media command."
@@ -224,6 +248,68 @@ class MediaController:
         if accepted is False:
             return False, "The media session rejected the command."
         return True, None
+
+    async def _seek(
+        self, position_ms: int | float | None
+    ) -> tuple[bool, str | None]:
+        if (
+            isinstance(position_ms, bool)
+            or not isinstance(position_ms, (int, float))
+            or isinstance(position_ms, float)
+            and not math.isfinite(position_ms)
+        ):
+            return False, "A valid playback position is required."
+
+        session = self._session
+        if session is None and self._manager is not None:
+            try:
+                session = self._manager.get_current_session()
+                self._session = session
+            except Exception:
+                logger.exception("Unable to find an active SMTC session.")
+                return False, "Unable to access the media session."
+        if session is None:
+            return False, "No active media session."
+
+        duration_ms = self._state.get("duration_ms", 0)
+        if duration_ms <= 0 or not self._state.get("can_seek"):
+            return False, "This media session does not expose a seekable timeline."
+
+        method = getattr(session, "try_change_playback_position_async", None)
+        if not callable(method):
+            self._disable_seek()
+            return False, "This media session does not support seeking."
+
+        target_ms = max(0, min(int(position_ms), duration_ms))
+        try:
+            timeline = session.get_timeline_properties()
+            start_ms = _time_span_ms(getattr(timeline, "start_time", None))
+            requested_position_ticks = (
+                start_ms + target_ms
+            ) * TICKS_PER_MILLISECOND
+            accepted = await method(requested_position_ticks)
+        except Exception:
+            logger.exception("SMTC seek failed.")
+            self._disable_seek()
+            return False, "The media session rejected the seek."
+        if accepted is False:
+            self._disable_seek()
+            return False, "The media session rejected the seek."
+
+        self._state["position_ms"] = target_ms
+        self._state["last_updated_at"] = time.time_ns() // 1_000_000
+        self._changed.set()
+        return True, None
+
+    def _disable_seek(self) -> None:
+        self._seek_disabled_track = (
+            self._state.get("app_id"),
+            self._state.get("title", ""),
+            self._state.get("artist", ""),
+        )
+        if self._state.get("can_seek"):
+            self._state["can_seek"] = False
+            self._changed.set()
 
     async def _read_thumbnail(self, thumbnail: Any | None) -> str | None:
         if thumbnail is None:

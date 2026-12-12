@@ -425,6 +425,86 @@ app-root img {
   font-size: 10px;
 }
 
+.playback-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.playback-progress__bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 14px;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.playback-progress__bar--disabled {
+  cursor: default;
+}
+
+.playback-progress__bar:focus-visible {
+  outline: 1px solid rgb(var(--island-accent-rgb) / 0.65);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.playback-progress__track {
+  display: block;
+  width: 100%;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--island-muted-rgb) / 0.22);
+}
+
+.playback-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgb(var(--island-accent-rgb));
+}
+
+.playback-progress__thumb {
+  position: absolute;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgb(var(--island-highlight-rgb));
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.24);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.82);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease;
+  pointer-events: none;
+}
+
+.playback-progress__bar:hover .playback-progress__thumb,
+.playback-progress__bar:focus-visible .playback-progress__thumb,
+.playback-progress__bar--dragging .playback-progress__thumb {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.playback-progress__bar--disabled .playback-progress__thumb {
+  display: none;
+}
+
+.playback-progress__times {
+  display: flex;
+  justify-content: space-between;
+  color: rgb(var(--island-muted-rgb));
+  font-size: 9px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 .play-button {
   display: grid;
   flex: 0 0 34px;
@@ -613,6 +693,29 @@ app-media-player {
   opacity: 1;
 }
 
+.lyrics-line--clickable {
+  margin-inline-start: -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 220ms ease,
+    opacity 220ms ease,
+    font-size 220ms ease,
+    font-weight 220ms ease;
+}
+
+.lyrics-line--clickable:hover,
+.lyrics-line--clickable:focus-visible {
+  background: rgb(var(--island-accent-rgb) / 0.1);
+}
+
+.lyrics-line--clickable:focus-visible {
+  outline: 1px solid rgb(var(--island-accent-rgb) / 0.6);
+  outline-offset: 1px;
+}
+
 .lyrics-line--static {
   color: rgb(var(--island-text-rgb));
   font-size: 13px;
@@ -668,7 +771,9 @@ app-media-player {
 @media (prefers-reduced-motion: reduce) {
   .play-button,
   .media-carousel__track,
-  .lyrics-line {
+  .lyrics-line,
+  .playback-progress__fill,
+  .playback-progress__thumb {
     transition: none;
   }
 

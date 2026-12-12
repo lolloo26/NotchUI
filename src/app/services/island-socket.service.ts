@@ -8,7 +8,7 @@ import {
 import { LayoutEntry, isLayoutState } from './layout-model';
 
 export type MediaStatus = 'playing' | 'paused' | 'stopped';
-export type MediaCommand = 'play_pause' | 'next' | 'prev';
+export type MediaCommand = 'play_pause' | 'next' | 'prev' | 'seek';
 export type SocketStatus = 'connecting' | 'connected' | 'disconnected';
 export type EqualizerPreset =
   'Flat' | 'Bass' | 'Treble' | 'Vocal' | 'Pop' | 'Rock' | 'Jazz' | 'Classic';
@@ -59,6 +59,7 @@ export interface MediaState {
   app_id: string | null;
   position_ms: number;
   duration_ms: number;
+  can_seek: boolean;
   last_updated_at: number;
 }
 
@@ -163,6 +164,7 @@ const EMPTY_MEDIA: MediaState = {
   app_id: null,
   position_ms: 0,
   duration_ms: 0,
+  can_seek: false,
   last_updated_at: 0,
 };
 
@@ -192,6 +194,7 @@ function isMediaState(value: unknown): value is MediaState {
     Number.isFinite(media['position_ms']) &&
     typeof media['duration_ms'] === 'number' &&
     Number.isFinite(media['duration_ms']) &&
+    typeof media['can_seek'] === 'boolean' &&
     typeof media['last_updated_at'] === 'number' &&
     Number.isFinite(media['last_updated_at'])
   );
@@ -394,6 +397,24 @@ export class IslandSocketService {
     }
 
     this.socket.send(JSON.stringify({ type: 'command', command }));
+  }
+
+  seek(positionMs: number): boolean {
+    if (
+      this.socket?.readyState !== WebSocket.OPEN ||
+      !Number.isFinite(positionMs) ||
+      !this.media().can_seek
+    ) {
+      return false;
+    }
+
+    const message = {
+      type: 'command',
+      command: 'seek',
+      position_ms: Math.max(0, Math.min(positionMs, this.media().duration_ms)),
+    };
+    this.socket.send(JSON.stringify(message));
+    return true;
   }
 
   setBassSubscription(active: boolean): void {

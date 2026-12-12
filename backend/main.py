@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -31,7 +32,7 @@ ALLOWED_ORIGINS = [
     "https://tauri.localhost",
     "tauri://localhost",
 ]
-ALLOWED_COMMANDS = {"play_pause", "next", "prev"}
+ALLOWED_COMMANDS = {"play_pause", "next", "prev", "seek"}
 EQUALIZER_COMMANDS = {"eq_set_preset", "eq_set_bands"}
 
 media = MediaController()
@@ -427,7 +428,21 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 and isinstance(command, str)
                 and command in ALLOWED_COMMANDS
             ):
-                success, error = await media.execute(command)
+                if command == "seek":
+                    position_ms = message.get("position_ms")
+                    if (
+                        isinstance(position_ms, bool)
+                        or not isinstance(position_ms, (int, float))
+                        or isinstance(position_ms, float)
+                        and not math.isfinite(position_ms)
+                    ):
+                        success, error = False, "A valid playback position is required."
+                    else:
+                        success, error = await media.execute(
+                            command, position_ms=position_ms
+                        )
+                else:
+                    success, error = await media.execute(command)
                 result: dict[str, Any] = {
                     "type": "command_result",
                     "command": command,

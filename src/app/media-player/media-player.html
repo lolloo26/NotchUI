@@ -26,15 +26,41 @@
         }
       </span>
       <strong>{{ media().title || 'In attesa di musica' }}</strong>
-      <span>
-        @if (media().active) {
-          {{ media().artist || media().app_id || 'Artista sconosciuto' }}
-        } @else if (connected()) {
-          Avvia musica in un’app compatibile
-        } @else {
-          Connessione al servizio locale…
+      <div class="placeholder__artist-row">
+        <span class="placeholder__artist">
+          @if (media().active) {
+            {{ media().artist || media().app_id || 'Artista sconosciuto' }}
+          } @else if (connected()) {
+            Avvia musica in un’app compatibile
+          } @else {
+            Connessione al servizio locale…
+          }
+        </span>
+        @if (lyricsPage() === 1) {
+          <button
+            class="lyrics-play-toggle"
+            type="button"
+            [attr.aria-label]="media().status === 'playing' ? 'Pausa' : 'Riproduci'"
+            [attr.title]="media().status === 'playing' ? 'Pausa' : 'Riproduci'"
+            [disabled]="!media().active || !connected()"
+            (click)="command.emit('play_pause')"
+          >
+            @if (media().status === 'playing') {
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
+                <rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" />
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M8 5.85c0-.94 1.04-1.52 1.84-1.03l9 5.51a1.94 1.94 0 0 1 0 3.34l-9 5.51A1.22 1.22 0 0 1 8 18.15V5.85Z"
+                  fill="currentColor"
+                />
+              </svg>
+            }
+          </button>
         }
-      </span>
+      </div>
       @if (media().active) {
         <div class="playback-progress">
           <div
@@ -170,13 +196,14 @@
         [attr.inert]="lyricsPage() === 0 ? '' : null"
       >
         <div class="lyrics-view">
-          <span class="lyrics__heading">
-            {{ lyrics().synced ? 'Testo sincronizzato' : 'Testo' }}
-          </span>
           <div
             #lyricsViewport
             class="lyrics__viewport"
             [class.lyrics__viewport--empty]="!lyrics().lines.length"
+            (wheel)="onLyricsWheel($event)"
+            (touchstart)="onLyricsTouchStart($event)"
+            (touchmove)="onLyricsTouchMove($event)"
+            (keydown)="onLyricsKeydown($event)"
           >
             @if (lyrics().lines.length) {
               @for (line of lyrics().lines; track $index; let index = $index) {
@@ -201,6 +228,30 @@
               <span class="lyrics__empty"> Testo non disponibile per questo brano </span>
             }
           </div>
+          @if (
+            lyrics().synced &&
+            activeLineIndex() >= 0 &&
+            lyricsPage() === 1 &&
+            !followActiveLyric()
+          ) {
+            <button
+              class="equalizer-toggle lyrics__current-button"
+              type="button"
+              aria-label="Torna al testo in riproduzione"
+              title="Torna al testo in riproduzione"
+              (click)="returnToActiveLyric()"
+            >
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path
+                  d="M4 10a6 6 0 1 1 1.76 4.24M4 14v-4h4m2-4v4l2.5 1.5"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          }
         </div>
       </div>
     </div>

@@ -34,6 +34,7 @@ export class MediaPlayer {
   readonly openEqualizer = output<void>();
 
   readonly lyricsPage = signal<0 | 1>(0);
+  readonly followActiveLyric = signal(false);
   readonly dragging = signal(false);
   readonly seekDragging = signal(false);
   readonly seekPositionMs = signal(0);
@@ -95,6 +96,7 @@ export class MediaPlayer {
   private pointerStartX = 0;
   private pointerStartY = 0;
   private pointerStartPage: 0 | 1 = 0;
+  private touchStartY: number | null = null;
 
   constructor() {
     effect((onCleanup) => {
@@ -136,13 +138,18 @@ export class MediaPlayer {
     effect(() => {
       const page = this.lyricsPage();
       const activeIndex = this.activeLineIndex();
-      if (page !== 1 || activeIndex < 0) {
+      if (page !== 1 || activeIndex < 0 || !this.followActiveLyric()) {
         return;
       }
 
-      afterNextRender(() => this.centerActiveLyric(), {
-        injector: this.injector,
-      });
+      afterNextRender(
+        () => {
+          if (this.lyricsPage() === 1 && this.followActiveLyric()) {
+            this.scrollToActiveLyric();
+          }
+        },
+        { injector: this.injector },
+      );
     });
   }
 
@@ -171,6 +178,7 @@ export class MediaPlayer {
       return;
     }
 
+    this.followActiveLyric.set(true);
     const position = this.clampPosition(line.time_ms);
     this.seekPositionMs.set(position);
     this.seekPreviewMs.set(position);
@@ -191,6 +199,42 @@ export class MediaPlayer {
   onLyricPointerDown(event: PointerEvent, line: LyricsLine): void {
     if (this.isLyricSeekable(line)) {
       event.stopPropagation();
+    }
+  }
+
+  onLyricsWheel(event: WheelEvent): void {
+    if (event.deltaX !== 0 || event.deltaY !== 0) {
+      this.pauseLyricsFollow();
+    }
+  }
+
+  onLyricsTouchStart(event: TouchEvent): void {
+    this.touchStartY = event.touches[0]?.clientY ?? null;
+  }
+
+  onLyricsTouchMove(event: TouchEvent): void {
+    const touchY = event.touches[0]?.clientY;
+    if (
+      this.touchStartY !== null &&
+      touchY !== undefined &&
+      Math.abs(touchY - this.touchStartY) > 2
+    ) {
+      this.pauseLyricsFollow();
+    }
+  }
+
+  onLyricsKeydown(event: KeyboardEvent): void {
+    if (
+      !event.defaultPrevented &&
+      ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)
+    ) {
+      this.pauseLyricsFollow();
+    }
+  }
+
+  pauseLyricsFollow(): void {
+    if (this.lyricsPage() === 1) {
+      this.followActiveLyric.set(false);
     }
   }
 
@@ -348,7 +392,7 @@ export class MediaPlayer {
     }
 
     if (didSwipe) {
-      this.lyricsPage.set(deltaX < 0 ? 1 : 0);
+      this.selectPage(deltaX < 0 ? 1 : 0);
     }
     this.dragging.set(false);
     this.dragOffset.set(0);
@@ -366,11 +410,19 @@ export class MediaPlayer {
   }
 
   selectPage(page: 0 | 1): void {
+    if (page === 1) {
+      this.followActiveLyric.set(true);
+    }
     this.lyricsPage.set(page);
     this.dragOffset.set(0);
   }
 
-  private centerActiveLyric(): void {
+  returnToActiveLyric(): void {
+    this.followActiveLyric.set(true);
+    this.scrollToActiveLyric();
+  }
+
+  scrollToActiveLyric(): void {
     const viewport = this.lyricsViewport?.nativeElement;
     const activeLine = viewport?.querySelector<HTMLElement>('.lyrics-line--active');
     if (!viewport || !activeLine) {

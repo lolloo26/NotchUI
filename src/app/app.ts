@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Component, DestroyRef, NgZone, OnInit, computed, inject, signal } from '@angular/core';
 import { Equalizer } from './equalizer/equalizer';
 import { FileShelf } from './file-shelf/file-shelf';
+import { QuickLaunch } from './quick-launch/quick-launch';
 import { MediaPlayer } from './media-player/media-player';
 import { PcStats } from './pc-stats/pc-stats';
 import { AppearanceSettings } from './settings/appearance-settings';
@@ -12,10 +13,18 @@ import { IslandSocketService } from './services/island-socket.service';
 import { IslandPositionService } from './services/island-position.service';
 import { ThemeSettingsService } from './services/theme-settings.service';
 
-type TabId = 'music' | 'shelf' | 'notes' | 'stats' | 'settings';
+type TabId = 'music' | 'shelf' | 'quickLaunch' | 'stats' | 'settings';
 
 @Component({
-  imports: [AppearanceSettings, BassVisualizer, Equalizer, FileShelf, MediaPlayer, PcStats],
+  imports: [
+    AppearanceSettings,
+    BassVisualizer,
+    Equalizer,
+    FileShelf,
+    MediaPlayer,
+    PcStats,
+    QuickLaunch,
+  ],
   selector: 'app-root',
   templateUrl: './app.html',
 })
@@ -39,7 +48,7 @@ export class App implements OnInit {
   private readonly tabItems: ReadonlyArray<{ id: TabId; label: string; icon: string }> = [
     { id: 'music', label: 'Musica', icon: '♫' },
     { id: 'shelf', label: 'Mensola', icon: '▤' },
-    { id: 'notes', label: 'Appunti', icon: '✎' },
+    { id: 'quickLaunch', label: 'Tasti', icon: '▦' },
     { id: 'stats', label: 'PC Stats', icon: '▥' },
     { id: 'settings', label: 'Impostazioni', icon: '' },
   ];

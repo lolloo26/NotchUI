@@ -118,12 +118,8 @@
         @case ('shelf') {
           <app-file-shelf />
         }
-        @case ('notes') {
-          <div class="empty-state">
-            <span class="empty-state__icon" aria-hidden="true">✎</span>
-            <strong>Appunti veloci</strong>
-            <span>Le tue note e i link preferiti, sempre a portata di clic.</span>
-          </div>
+        @case ('quickLaunch') {
+          <app-quick-launch />
         }
         @case ('stats') {
           <app-pc-stats [stats]="socket.stats()" [connected]="socket.status() === 'connected'" />

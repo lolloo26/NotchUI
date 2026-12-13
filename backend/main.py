@@ -17,6 +17,7 @@ from modules.equalizer import EqualizerController
 from modules.layout import LayoutController
 from modules.lyrics import LyricsController, empty_lyrics
 from modules.media import MediaController
+from modules.quick_launch import QuickLaunchController
 from modules.shelf import DropShelfController
 from modules.settings import SettingsController
 from modules.stats import StatsCollector, run_stats_updates
@@ -42,6 +43,7 @@ stats_collector = StatsCollector()
 settings_controller = SettingsController()
 layout_controller = LayoutController()
 shelf_controller = DropShelfController()
+quick_launch_controller = QuickLaunchController()
 bass_visualizer = BassSubscriptionManager()
 clients: set[WebSocket] = set()
 
@@ -230,6 +232,9 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     await websocket.send_json({"type": "layout_state", "data": layout_controller.state})
     await websocket.send_json({"type": "shelf_state", "data": shelf_controller.state})
     await websocket.send_json(
+        {"type": "quick_launch_state", "data": quick_launch_controller.state}
+    )
+    await websocket.send_json(
         {"type": "upload_session_state", "data": await upload_controller.read_session()}
     )
 
@@ -308,6 +313,83 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                             f"{rejected} file non validi o non disponibili non sono stati aggiunti."
                         )
                     await broadcast_message(update)
+                continue
+
+            if message_type == "quick_launch_apps_get":
+                try:
+                    applications = quick_launch_controller.applications()
+                except OSError:
+                    logger.exception("Unable to list installed applications.")
+                    await websocket.send_json(
+                        {
+                            "type": "quick_launch_apps_error",
+                            "message": "Impossibile leggere l'elenco delle applicazioni.",
+                        }
+                    )
+                else:
+                    await websocket.send_json(
+                        {"type": "quick_launch_apps", "data": applications}
+                    )
+                continue
+
+            if message_type == "quick_launch_open":
+                request_id = message.get("request_id")
+                if not isinstance(request_id, str):
+                    request_id = None
+                try:
+                    quick_launch_controller.open(message.get("id"))
+                except (OSError, ValueError) as error:
+                    await websocket.send_json(
+                        {
+                            "type": "quick_launch_action_result",
+                            "request_id": request_id,
+                            "success": False,
+                            "message": str(error),
+                        }
+                    )
+                else:
+                    await websocket.send_json(
+                        {
+                            "type": "quick_launch_action_result",
+                            "request_id": request_id,
+                            "success": True,
+                        }
+                    )
+                continue
+
+            if message_type == "quick_launch_update":
+                request_id = message.get("request_id")
+                if not isinstance(request_id, str):
+                    request_id = None
+                try:
+                    state = quick_launch_controller.update(message.get("items"))
+                except ValueError as error:
+                    await websocket.send_json(
+                        {
+                            "type": "quick_launch_error",
+                            "request_id": request_id,
+                            "message": str(error),
+                            "data": quick_launch_controller.state,
+                        }
+                    )
+                except OSError:
+                    logger.exception("Unable to persist quick-launch settings.")
+                    await websocket.send_json(
+                        {
+                            "type": "quick_launch_error",
+                            "request_id": request_id,
+                            "message": "Impossibile salvare i tasti localmente.",
+                            "data": quick_launch_controller.state,
+                        }
+                    )
+                else:
+                    await broadcast_message(
+                        {
+                            "type": "quick_launch_changed",
+                            "request_id": request_id,
+                            "data": state,
+                        }
+                    )
                 continue
 
             if message_type == "layout_update":

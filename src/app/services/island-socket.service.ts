@@ -88,6 +88,16 @@ export interface ShelfItem {
   available: boolean;
 }
 
+export type QuickLaunchTile =
+  | { id: string; type: 'link'; url: string; icon: string }
+  | { id: string; type: 'app'; app_id: string; name: string; icon: string };
+
+export interface InstalledApplication {
+  id: string;
+  name: string;
+  icon: string;
+}
+
 export interface UploadSessionState {
   active: boolean;
   token: string | null;
@@ -328,6 +338,38 @@ function isReceivedFile(value: unknown): value is { name: string; path: string }
   return typeof file['name'] === 'string' && typeof file['path'] === 'string';
 }
 
+function isQuickLaunchTile(value: unknown): value is QuickLaunchTile {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const tile = value as Record<string, unknown>;
+  return (
+    typeof tile['id'] === 'string' &&
+    typeof tile['icon'] === 'string' &&
+    (tile['type'] === 'link'
+      ? typeof tile['url'] === 'string'
+      : tile['type'] === 'app' &&
+        typeof tile['app_id'] === 'string' &&
+        typeof tile['name'] === 'string')
+  );
+}
+
+function isQuickLaunchState(value: unknown): value is QuickLaunchTile[] {
+  return Array.isArray(value) && value.length <= 9 && value.every(isQuickLaunchTile);
+}
+
+function isInstalledApplication(value: unknown): value is InstalledApplication {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const application = value as Record<string, unknown>;
+  return (
+    typeof application['id'] === 'string' &&
+    typeof application['name'] === 'string' &&
+    typeof application['icon'] === 'string'
+  );
+}
+
 const EMPTY_UPLOAD_SESSION: UploadSessionState = {
   active: false,
   token: null,
@@ -349,6 +391,8 @@ export class IslandSocketService {
   private settingsRequestSequence = 0;
   private layoutRequestSequence = 0;
   private shelfRequestSequence = 0;
+  private quickLaunchRequestSequence = 0;
+  private quickLaunchAppsRequestPending = false;
   private readonly pendingSettingsRequests = new Set<string>();
   private readonly pendingLayoutRequests = new Set<string>();
   private readonly pendingShelfRequests = new Set<string>();
@@ -374,6 +418,10 @@ export class IslandSocketService {
   readonly shelfSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
   readonly shelfError = signal<string | null>(null);
   readonly shelfDragActive = signal(false);
+  readonly quickLaunch = signal<QuickLaunchTile[] | null>(null);
+  readonly quickLaunchApps = signal<InstalledApplication[]>([]);
+  readonly quickLaunchSyncStatus = signal<'loading' | 'saved' | 'saving' | 'error'>('loading');
+  readonly quickLaunchError = signal<string | null>(null);
   readonly uploadSession = signal<UploadSessionState>(EMPTY_UPLOAD_SESSION);
   readonly uploadSessionError = signal<string | null>(null);
   readonly receivedFile = signal<{ name: string; path: string } | null>(null);
@@ -573,6 +621,61 @@ export class IslandSocketService {
     return this.updateShelf({ type: 'shelf_clear' });
   }
 
+  refreshQuickLaunchApps(): void {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.quickLaunchAppsRequestPending = true;
+      this.quickLaunchError.set('Connessione al backend non disponibile.');
+      return;
+    }
+    try {
+      this.socket.send(JSON.stringify({ type: 'quick_launch_apps_get' }));
+      this.quickLaunchAppsRequestPending = false;
+    } catch (error) {
+      this.quickLaunchAppsRequestPending = true;
+      this.quickLaunchError.set('Impossibile caricare le applicazioni installate.');
+      console.error('Unable to request installed applications from the local backend.', error);
+    }
+  }
+
+  saveQuickLaunch(items: readonly QuickLaunchTile[]): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.quickLaunchSyncStatus.set('error');
+      this.quickLaunchError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+    const requestId = `quick-launch-${Date.now()}-${++this.quickLaunchRequestSequence}`;
+    this.quickLaunchSyncStatus.set('saving');
+    this.quickLaunchError.set(null);
+    try {
+      this.socket.send(
+        JSON.stringify({ type: 'quick_launch_update', request_id: requestId, items }),
+      );
+    } catch (error) {
+      this.quickLaunchSyncStatus.set('error');
+      this.quickLaunchError.set('Impossibile salvare i tasti.');
+      console.error('Unable to update quick-launch tiles through the local backend.', error);
+      return false;
+    }
+    return true;
+  }
+
+  openQuickLaunch(id: string): boolean {
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.quickLaunchError.set('Connessione al backend non disponibile.');
+      return false;
+    }
+    const requestId = `quick-launch-open-${Date.now()}-${++this.quickLaunchRequestSequence}`;
+    this.quickLaunchError.set(null);
+    try {
+      this.socket.send(JSON.stringify({ type: 'quick_launch_open', request_id: requestId, id }));
+    } catch (error) {
+      this.quickLaunchError.set('Impossibile aprire il tasto selezionato.');
+      console.error('Unable to open a quick-launch tile through the local backend.', error);
+      return false;
+    }
+    return true;
+  }
+
   async startPhoneUploadSession(): Promise<UploadSessionState> {
     return this.requestPhoneUploadSession('POST');
   }
@@ -688,6 +791,9 @@ export class IslandSocketService {
         });
         this.sendBassSubscription(socket);
         this.zone.run(() => this.flushPendingShelfDrops());
+        if (this.quickLaunchAppsRequestPending) {
+          this.zone.run(() => this.refreshQuickLaunchApps());
+        }
       });
 
       socket.addEventListener('message', (event: MessageEvent<string>) => {
@@ -792,6 +898,48 @@ export class IslandSocketService {
           this.shelfSyncStatus.set('error');
           this.shelfError.set(message.message ?? 'Impossibile salvare la mensola.');
         });
+      } else if (
+        message.type === 'quick_launch_state' ||
+        message.type === 'quick_launch_changed'
+      ) {
+        if (!isQuickLaunchState(data)) {
+          console.error('Received an invalid quick-launch grid from the local backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.quickLaunch.set(data);
+          this.quickLaunchSyncStatus.set('saved');
+          this.quickLaunchError.set(null);
+        });
+      } else if (message.type === 'quick_launch_error') {
+        this.zone.run(() => {
+          if (isQuickLaunchState(data)) {
+            this.quickLaunch.set(data);
+          }
+          this.quickLaunchSyncStatus.set('error');
+          this.quickLaunchError.set(message.message ?? 'Impossibile salvare i tasti.');
+        });
+      } else if (message.type === 'quick_launch_apps') {
+        if (
+          !Array.isArray(data) ||
+          !data.every(isInstalledApplication)
+        ) {
+          console.error('Received an invalid installed-app list from the local backend.');
+          return;
+        }
+        this.zone.run(() => {
+          this.quickLaunchApps.set(data);
+          this.quickLaunchError.set(null);
+        });
+      } else if (
+        message.type === 'quick_launch_apps_error' ||
+        message.type === 'quick_launch_action_result'
+      ) {
+        this.zone.run(() =>
+          this.quickLaunchError.set(
+            message.success === true ? null : (message.message ?? 'Operazione non riuscita.'),
+          ),
+        );
       } else if (message.type === 'layout_state' || message.type === 'layout_changed') {
         if (!isLayoutState(data)) {
           console.error('Received an invalid widget layout from the local media backend.');

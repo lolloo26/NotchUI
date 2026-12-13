@@ -50,6 +50,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
             patch.object(main, "settings_controller", MagicMock(state={"schema": 8})),
             patch.object(main, "layout_controller", MagicMock(state=[])),
             patch.object(main, "shelf_controller", MagicMock(state=[])),
+            patch.object(main, "quick_launch_controller", MagicMock(state=[])),
             patch.object(main, "clients", set()),
         ):
             await main.websocket_endpoint(websocket)
@@ -63,6 +64,7 @@ class LyricsWebSocketTests(unittest.IsolatedAsyncioTestCase):
                 "settings_state",
                 "layout_state",
                 "shelf_state",
+                "quick_launch_state",
                 "upload_session_state",
             ],
         )

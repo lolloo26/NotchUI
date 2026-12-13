@@ -1,0 +1,176 @@
+<section class="quick-launch" aria-label="Tasti rapidi">
+  @if (editorOpen()) {
+    <div class="quick-launch__editor">
+      <header class="quick-launch__editor-header">
+        <strong>{{ editingId() ? 'Modifica tasto' : 'Nuovo tasto' }}</strong>
+        <button
+          class="quick-launch__close"
+          type="button"
+          aria-label="Chiudi editor"
+          (click)="cancelEdit()"
+        >
+          ×
+        </button>
+      </header>
+
+      <label class="quick-launch__field">
+        Tipo di tasto
+        <select [value]="tileType()" (change)="setType($event)">
+          <option value="link">Link</option>
+          <option value="app">Applicazione</option>
+        </select>
+      </label>
+
+      @if (tileType() === 'link') {
+        <label class="quick-launch__field">
+          URL
+          <input
+            type="url"
+            autocomplete="url"
+            placeholder="https://esempio.com"
+            [value]="url()"
+            (input)="updateUrl($event)"
+          />
+        </label>
+        <button
+          class="quick-launch__secondary"
+          type="button"
+          [disabled]="iconBusy()"
+          (click)="suggestFavicon()"
+        >
+          Suggerisci favicon
+        </button>
+      } @else {
+        <label class="quick-launch__field">
+          Cerca un’app installata
+          <input
+            type="search"
+            placeholder="Nome applicazione"
+            [value]="appSearch()"
+            (input)="updateSearch($event)"
+          />
+        </label>
+        <div class="quick-launch__app-list" role="listbox" aria-label="Applicazioni installate">
+          @for (application of filteredApps(); track application.id) {
+            <button
+              class="quick-launch__app-option"
+              [class.quick-launch__app-option--selected]="selectedAppId() === application.id"
+              type="button"
+              role="option"
+              [attr.aria-selected]="selectedAppId() === application.id"
+              (click)="selectApp(application)"
+            >
+              @if (appIcon(application)) {
+                <img [src]="application.icon" alt="" />
+              } @else {
+                <span class="quick-launch__app-fallback" aria-hidden="true">▣</span>
+              }
+              <span>{{ application.name }}</span>
+            </button>
+          } @empty {
+            <span class="quick-launch__empty-apps">
+              @if (socket.quickLaunchError()) {
+                {{ socket.quickLaunchError() }}
+              } @else {
+                Nessuna applicazione trovata.
+              }
+            </span>
+          }
+        </div>
+      }
+
+      <div class="quick-launch__icon-row">
+        <div class="quick-launch__preview" aria-label="Anteprima icona">
+          @if (icon()) {
+            <img [src]="icon()" alt="" />
+          } @else {
+            <span aria-hidden="true">{{ tileType() === 'app' ? '▣' : '↗' }}</span>
+          }
+        </div>
+        <label class="quick-launch__upload">
+          Carica icona
+          <input
+            #iconFile
+            type="file"
+            accept=".png,.jpg,.jpeg,.svg,.ico,image/png,image/jpeg,image/svg+xml,image/x-icon"
+            (change)="readIcon($event)"
+          />
+        </label>
+      </div>
+
+      @if (formError(); as error) {
+        <p class="quick-launch__error" role="alert">{{ error }}</p>
+      }
+      <footer class="quick-launch__editor-actions">
+        <button class="quick-launch__secondary" type="button" (click)="cancelEdit()">
+          Annulla
+        </button>
+        <button
+          class="quick-launch__primary"
+          type="button"
+          [disabled]="iconBusy()"
+          (click)="saveTile()"
+        >
+          Salva
+        </button>
+      </footer>
+    </div>
+  } @else {
+    <header class="quick-launch__header">
+      <strong>Tasti rapidi</strong>
+      <span>{{ tiles().length }}/9</span>
+    </header>
+
+    @if (socket.quickLaunchError(); as error) {
+      <p class="quick-launch__status" role="status">{{ error }}</p>
+    } @else if (socket.quickLaunchSyncStatus() === 'saving') {
+      <p class="quick-launch__status" role="status">Salvataggio…</p>
+    }
+
+    <div class="quick-launch__grid" aria-label="Griglia dei tasti rapidi">
+      @for (tile of tiles(); track tile.id) {
+        <div
+          class="quick-launch__tile-wrap"
+          (dragover)="allowDrop($event)"
+          (drop)="reorder($event, tile.id)"
+          (contextmenu)="showContextMenu($event, tile.id)"
+        >
+          <button
+            class="quick-launch__tile"
+            [class.quick-launch__tile--image]="!!tile.icon"
+            type="button"
+            draggable="true"
+            [attr.aria-label]="tile.type === 'app' ? 'Apri ' + tile.name : 'Apri link'"
+            (click)="openTile(tile)"
+            (dragstart)="beginReorder($event, tile.id)"
+            (dragend)="endReorder()"
+          >
+            @if (tile.icon) {
+              <img [src]="tile.icon" alt="" draggable="false" />
+            } @else {
+              <span class="quick-launch__fallback" aria-hidden="true">
+                {{ tile.type === 'app' ? '▣' : '↗' }}
+              </span>
+            }
+          </button>
+          @if (contextMenuId() === tile.id) {
+            <div class="quick-launch__context-menu" role="group" aria-label="Azioni tasto">
+              <button type="button" (click)="editTile(tile)">Modifica</button>
+              <button type="button" (click)="removeTile(tile.id)">Elimina</button>
+            </div>
+          }
+        </div>
+      }
+      @for (slot of emptySlots(); track slot) {
+        <button
+          class="quick-launch__tile quick-launch__tile--add"
+          type="button"
+          [attr.aria-label]="'Aggiungi tasto ' + (tiles().length + slot + 1)"
+          (click)="addTile()"
+        >
+          <span aria-hidden="true">+</span>
+        </button>
+      }
+    </div>
+  }
+</section>
